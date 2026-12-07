@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useUpdateReservaStatus } from "@/hooks/useReservas";
 import { useCurrentUnit } from "@/hooks/useCurrentUnit";
 import { useReservationPresence } from "@/hooks/useMesaAcoes";
+import { useReservationTolerance } from "@/hooks/useReservationTolerance";
+import { canMarkNoShow } from "@/lib/no-show";
 import { brtNow } from "@/lib/table-situation-core";
 import { formatDateBR, formatPhone } from "@/lib/utils";
 import type { Reserva } from "@/types/reserva";
@@ -42,6 +44,9 @@ export function ReservaCard({ reserva, showActions = false, unitId, confirmation
   // Mesma janela da regra de chegada no banco: hoje ou ontem (BRT).
   const inPresenceWindow = isToday || reserva.date === brtNow(new Date()).yesterday;
   const canRelease = showActions && inPresenceWindow && !!reserva.arrived_at && !reserva.released_at;
+  // Mesma regra do trigger no banco: só a partir do horário + tolerância (BRT).
+  const tolerance = useReservationTolerance(effectiveUnitId);
+  const canNoShow = canMarkNoShow(reserva.date, reserva.time, tolerance, Date.now()) && !reserva.arrived_at;
 
   const handleStatus = async (status: "confirmed" | "cancelled" | "no_show") => {
     try {
@@ -163,16 +168,18 @@ export function ReservaCard({ reserva, showActions = false, unitId, confirmation
             </div>
           )}
 
-          {showActions && reserva.status === "confirmed" && (
+          {showActions && reserva.status === "confirmed" && (canNoShow || canCancel) && (
             <div className="flex flex-wrap gap-2 mt-3">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleStatus("no_show")}
-                disabled={updateStatus.isPending}
-              >
-                Não compareceu
-              </Button>
+              {canNoShow && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleStatus("no_show")}
+                  disabled={updateStatus.isPending}
+                >
+                  Não compareceu
+                </Button>
+              )}
               {canCancel && (
                 <Button
                   size="sm"
