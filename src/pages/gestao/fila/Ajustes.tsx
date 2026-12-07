@@ -22,6 +22,25 @@ import { HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { DownloadCard } from "@/components/share/DownloadCard";
 import { BreadcrumbFila } from "./Comunicacao";
+import { numericDraftOf, parseNumericDraft } from "@/lib/numeric-input";
+
+// Campos numéricos editados como texto (podem ficar vazios enquanto o usuário
+// digita); conversão e validação só no salvar. Ver src/lib/numeric-input.ts.
+type NumericKey =
+  | "waitlist_code_min"
+  | "waitlist_code_max"
+  | "waitlist_tolerance_minutes"
+  | "waitlist_remote_entry_limit";
+type NumericDrafts = Record<NumericKey, string>;
+
+function draftsOf(s: WaitlistSettings): NumericDrafts {
+  return {
+    waitlist_code_min: numericDraftOf(s.waitlist_code_min),
+    waitlist_code_max: numericDraftOf(s.waitlist_code_max),
+    waitlist_tolerance_minutes: numericDraftOf(s.waitlist_tolerance_minutes),
+    waitlist_remote_entry_limit: numericDraftOf(s.waitlist_remote_entry_limit),
+  };
+}
 
 export default function FilaAjustes() {
   const unit = useCurrentUnit();
@@ -31,29 +50,46 @@ export default function FilaAjustes() {
   const update = useUpdateWaitlistSettings(unitId);
 
   const [form, setForm] = useState<WaitlistSettings>(WAITLIST_DEFAULTS);
+  const [drafts, setDrafts] = useState<NumericDrafts>(() => draftsOf(WAITLIST_DEFAULTS));
 
   useEffect(() => {
-    if (settings) setForm(settings);
+    if (settings) {
+      setForm(settings);
+      setDrafts(draftsOf(settings));
+    }
   }, [settings]);
 
+  const setDraft = (key: NumericKey) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setDrafts((prev) => ({ ...prev, [key]: e.target.value }));
+
   const handleSave = () => {
-    if (form.waitlist_code_min < 1) {
+    const codeMin = parseNumericDraft(drafts.waitlist_code_min);
+    const codeMax = parseNumericDraft(drafts.waitlist_code_max);
+    const tolerance = parseNumericDraft(drafts.waitlist_tolerance_minutes);
+    const remoteLimit = parseNumericDraft(drafts.waitlist_remote_entry_limit);
+    if (codeMin === null || codeMin < 1) {
       toast.error("Código mínimo deve ser ≥ 1.");
       return;
     }
-    if (form.waitlist_code_max < form.waitlist_code_min) {
+    if (codeMax === null || codeMax < codeMin) {
       toast.error("Código máximo deve ser ≥ código mínimo.");
       return;
     }
-    if (form.waitlist_tolerance_minutes < 0) {
+    if (tolerance === null || tolerance < 0) {
       toast.error("Tolerância deve ser ≥ 0.");
       return;
     }
-    if (form.waitlist_remote_entry_limit < 0) {
+    if (remoteLimit === null || remoteLimit < 0) {
       toast.error("Limite de entrada remota deve ser ≥ 0.");
       return;
     }
-    update.mutate(form);
+    update.mutate({
+      ...form,
+      waitlist_code_min: codeMin,
+      waitlist_code_max: codeMax,
+      waitlist_tolerance_minutes: tolerance,
+      waitlist_remote_entry_limit: remoteLimit,
+    });
   };
 
   const queueUrl = unitSlug
@@ -125,13 +161,8 @@ export default function FilaAjustes() {
                   type="number"
                   min={1}
                   id="fila-ajustes-codigo-minimo"
-                  value={form.waitlist_code_min}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      waitlist_code_min: parseInt(e.target.value, 10) || 0,
-                    })
-                  }
+                  value={drafts.waitlist_code_min}
+                  onChange={setDraft("waitlist_code_min")}
                 />
               </div>
               <div className="space-y-1">
@@ -142,15 +173,10 @@ export default function FilaAjustes() {
                 />
                 <Input
                   type="number"
-                  min={form.waitlist_code_min}
+                  min={parseNumericDraft(drafts.waitlist_code_min) ?? 1}
                   id="fila-ajustes-codigo-maximo"
-                  value={form.waitlist_code_max}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      waitlist_code_max: parseInt(e.target.value, 10) || 0,
-                    })
-                  }
+                  value={drafts.waitlist_code_max}
+                  onChange={setDraft("waitlist_code_max")}
                 />
               </div>
               <div className="space-y-1">
@@ -166,14 +192,8 @@ export default function FilaAjustes() {
                     max={60}
                     className="w-24"
                     id="fila-ajustes-tolerancia"
-                    value={form.waitlist_tolerance_minutes}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        waitlist_tolerance_minutes:
-                          parseInt(e.target.value, 10) || 0,
-                      })
-                    }
+                    value={drafts.waitlist_tolerance_minutes}
+                    onChange={setDraft("waitlist_tolerance_minutes")}
                   />
                   <span className="text-xs text-muted-foreground">
                     Tempo de tolerância, em minutos.
@@ -203,14 +223,8 @@ export default function FilaAjustes() {
                 type="number"
                 min={0}
                 id="fila-ajustes-entrada-limite"
-                value={form.waitlist_remote_entry_limit}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    waitlist_remote_entry_limit:
-                      parseInt(e.target.value, 10) || 0,
-                  })
-                }
+                value={drafts.waitlist_remote_entry_limit}
+                onChange={setDraft("waitlist_remote_entry_limit")}
                 disabled={!form.waitlist_remote_entry_enabled}
               />
               <p className="text-xs text-muted-foreground">

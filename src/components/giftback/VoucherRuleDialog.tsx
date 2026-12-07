@@ -28,6 +28,7 @@ import {
   useUpdateVoucherRule,
 } from "@/hooks/useVouchers";
 import { toast } from "sonner";
+import { numericDraftOf, parseNumericDraft } from "@/lib/numeric-input";
 
 interface VoucherRuleDialogProps {
   open: boolean;
@@ -48,32 +49,34 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
 
   const [name, setName] = useState("");
   const [trigger, setTrigger] = useState<VoucherTrigger>("after_rating");
-  const [discount, setDiscount] = useState(15);
-  const [validity, setValidity] = useState(30);
+  // Campos numéricos guardam o texto digitado (pode ficar vazio); a conversão e
+  // a validação acontecem no salvar. Ver src/lib/numeric-input.ts.
+  const [discount, setDiscount] = useState("15");
+  const [validity, setValidity] = useState("30");
   const [active, setActive] = useState(true);
-  const [minRating, setMinRating] = useState(4);
-  const [visitsRequired, setVisitsRequired] = useState(3);
-  const [daysWindow, setDaysWindow] = useState(60);
+  const [minRating, setMinRating] = useState("4");
+  const [visitsRequired, setVisitsRequired] = useState("3");
+  const [daysWindow, setDaysWindow] = useState("60");
 
   useEffect(() => {
     if (rule) {
       setName(rule.name);
       setTrigger(rule.trigger_type);
-      setDiscount(rule.discount_percent);
-      setValidity(rule.validity_days);
+      setDiscount(numericDraftOf(rule.discount_percent));
+      setValidity(numericDraftOf(rule.validity_days));
       setActive(rule.active);
-      setMinRating(rule.min_rating ?? 4);
-      setVisitsRequired(rule.visits_required ?? 3);
-      setDaysWindow(rule.days_window ?? 60);
+      setMinRating(numericDraftOf(rule.min_rating ?? 4));
+      setVisitsRequired(numericDraftOf(rule.visits_required ?? 3));
+      setDaysWindow(numericDraftOf(rule.days_window ?? 60));
     } else if (open) {
       setName("");
       setTrigger("after_rating");
-      setDiscount(15);
-      setValidity(30);
+      setDiscount("15");
+      setValidity("30");
       setActive(true);
-      setMinRating(4);
-      setVisitsRequired(3);
-      setDaysWindow(60);
+      setMinRating("4");
+      setVisitsRequired("3");
+      setDaysWindow("60");
     }
   }, [rule, open]);
 
@@ -82,26 +85,31 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
       toast.error("Dê um nome para a regra");
       return;
     }
-    if (!Number.isInteger(discount) || discount < 1 || discount > 100) {
+    const discountN = parseNumericDraft(discount);
+    const validityN = parseNumericDraft(validity);
+    const minRatingN = parseNumericDraft(minRating);
+    const visitsRequiredN = parseNumericDraft(visitsRequired);
+    const daysWindowN = parseNumericDraft(daysWindow);
+    if (discountN === null || discountN < 1 || discountN > 100) {
       toast.error("Desconto deve ser um inteiro entre 1% e 100%");
       return;
     }
-    if (!Number.isInteger(validity) || validity < 1 || validity > 365) {
+    if (validityN === null || validityN < 1 || validityN > 365) {
       toast.error("Validade deve ser um inteiro entre 1 e 365 dias");
       return;
     }
     if (trigger === "after_rating") {
-      if (!Number.isInteger(minRating) || minRating < 1 || minRating > 5) {
+      if (minRatingN === null || minRatingN < 1 || minRatingN > 5) {
         toast.error("Nota mínima deve ser um inteiro entre 1 e 5");
         return;
       }
     }
     if (trigger === "frequency") {
-      if (!Number.isInteger(visitsRequired) || visitsRequired < 1 || visitsRequired > 100) {
+      if (visitsRequiredN === null || visitsRequiredN < 1 || visitsRequiredN > 100) {
         toast.error("Visitas mínimas deve ser um inteiro entre 1 e 100");
         return;
       }
-      if (!Number.isInteger(daysWindow) || daysWindow < 1 || daysWindow > 365) {
+      if (daysWindowN === null || daysWindowN < 1 || daysWindowN > 365) {
         toast.error("Janela em dias deve ser um inteiro entre 1 e 365");
         return;
       }
@@ -110,12 +118,12 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
     const payload: VoucherRuleInput = {
       name: name.trim(),
       trigger_type: trigger,
-      discount_percent: discount,
-      validity_days: validity,
+      discount_percent: discountN,
+      validity_days: validityN,
       active,
-      min_rating: trigger === "after_rating" ? minRating : null,
-      visits_required: trigger === "frequency" ? visitsRequired : null,
-      days_window: trigger === "frequency" ? daysWindow : null,
+      min_rating: trigger === "after_rating" ? minRatingN : null,
+      visits_required: trigger === "frequency" ? visitsRequiredN : null,
+      days_window: trigger === "frequency" ? daysWindowN : null,
     };
 
     try {
@@ -181,10 +189,10 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
                 min={1}
                 max={5}
                 value={minRating}
-                onChange={(e) => setMinRating(parseInt(e.target.value, 10) || 1)}
+                onChange={(e) => setMinRating(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Voucher emitido apenas se a nota for ≥ {minRating}.
+                Voucher emitido apenas se a nota for ≥ {parseNumericDraft(minRating) ?? "—"}.
               </p>
             </div>
           )}
@@ -198,7 +206,7 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
                   type="number"
                   min={1}
                   value={visitsRequired}
-                  onChange={(e) => setVisitsRequired(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setVisitsRequired(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
@@ -208,7 +216,7 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
                   type="number"
                   min={1}
                   value={daysWindow}
-                  onChange={(e) => setDaysWindow(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setDaysWindow(e.target.value)}
                 />
               </div>
             </div>
@@ -237,7 +245,7 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
                 min={1}
                 max={100}
                 value={discount}
-                onChange={(e) => setDiscount(parseInt(e.target.value, 10) || 1)}
+                onChange={(e) => setDiscount(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
@@ -247,7 +255,7 @@ export function VoucherRuleDialog({ open, onOpenChange, unitId, rule }: VoucherR
                 type="number"
                 min={1}
                 value={validity}
-                onChange={(e) => setValidity(parseInt(e.target.value, 10) || 1)}
+                onChange={(e) => setValidity(e.target.value)}
               />
             </div>
           </div>
