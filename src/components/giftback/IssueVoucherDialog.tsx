@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { formatPhone } from "@/lib/utils";
 import { Search, User } from "lucide-react";
 import { toast } from "sonner";
+import { parseNumericDraft } from "@/lib/numeric-input";
 
 interface IssueVoucherDialogProps {
   open: boolean;
@@ -38,8 +39,9 @@ export function IssueVoucherDialog({ open, onOpenChange, unitId, organizationId 
   const [results, setResults] = useState<CustomerLite[]>([]);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<CustomerLite | null>(null);
-  const [discount, setDiscount] = useState(15);
-  const [validity, setValidity] = useState(30);
+  // Texto digitado (pode ficar vazio); convertido e validado só no submit.
+  const [discount, setDiscount] = useState("15");
+  const [validity, setValidity] = useState("30");
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
@@ -47,8 +49,8 @@ export function IssueVoucherDialog({ open, onOpenChange, unitId, organizationId 
       setSearch("");
       setResults([]);
       setSelected(null);
-      setDiscount(15);
-      setValidity(30);
+      setDiscount("15");
+      setValidity("30");
       setNotes("");
     }
   }, [open]);
@@ -88,19 +90,21 @@ export function IssueVoucherDialog({ open, onOpenChange, unitId, organizationId 
       toast.error("Selecione um cliente");
       return;
     }
-    if (!Number.isInteger(discount) || discount < 1 || discount > 100) {
+    const discountN = parseNumericDraft(discount);
+    const validityN = parseNumericDraft(validity);
+    if (discountN === null || discountN < 1 || discountN > 100) {
       toast.error("Desconto deve ser um inteiro entre 1% e 100%");
       return;
     }
-    if (!Number.isInteger(validity) || validity < 1 || validity > 365) {
+    if (validityN === null || validityN < 1 || validityN > 365) {
       toast.error("Validade deve ser um inteiro entre 1 e 365 dias");
       return;
     }
     try {
       const v = await issue.mutateAsync({
         customer_id: selected.id,
-        discount_percent: discount,
-        validity_days: validity,
+        discount_percent: discountN,
+        validity_days: validityN,
         notes: notes.trim() || null,
       });
       toast.success(`Voucher ${v.code} emitido para ${selected.name}`);
@@ -187,7 +191,7 @@ export function IssueVoucherDialog({ open, onOpenChange, unitId, organizationId 
                 min={1}
                 max={100}
                 value={discount}
-                onChange={(e) => setDiscount(parseInt(e.target.value, 10) || 1)}
+                onChange={(e) => setDiscount(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
@@ -197,7 +201,7 @@ export function IssueVoucherDialog({ open, onOpenChange, unitId, organizationId 
                 type="number"
                 min={1}
                 value={validity}
-                onChange={(e) => setValidity(parseInt(e.target.value, 10) || 1)}
+                onChange={(e) => setValidity(e.target.value)}
               />
             </div>
           </div>

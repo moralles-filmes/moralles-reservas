@@ -3757,3 +3757,33 @@ RED pela recusa; **14/14** com a migration em LF, reaplicada e em CRLF; 65, 07 e
 
 O que NÃO prova: PostgREST/JWT. O `scripts/function-acl-allowlist.json` não precisa
 de entrada: a função não tem EXECUTE para nenhum papel de API.
+
+## 87 — "Não compareceu" só depois do horário + tolerância
+
+Migration `20261207120000_no_show_only_after_start.sql`. Arquivo **autocontido**:
+cria num banco vazio o mínimo que a migration referencia (papéis de API,
+`auth.uid()`/`auth.role()` lendo `request.jwt.claims`, `app_private`, `settings`,
+`reservations`), aplica a migration por `\i` e mede. Roda da raiz do repo.
+
+```bash
+export PGCLIENTENCODING=UTF8
+createdb -h 127.0.0.1 -p 55487 -U postgres nshow87
+psql -h 127.0.0.1 -p 55487 -U postgres -d nshow87 -q -v ON_ERROR_STOP=1 \
+  -f supabase/tests/local-preflight/87-no-show-after-start.sql   # 17/17
+```
+
+- **8701–8703:** painel recusa reserva de amanhã e a que começou há 2 min com
+  tolerância 5 (`23514 no_show_too_early`); aceita a que começou há 10 min.
+- **8704–8705:** `service_role` e sessão sem claims (migration/cron) passam.
+- **8706:** cancelar/confirmar não passa pela regra.
+- **8707–8709:** tolerância como string `"10"`, ausente (0) e inválida (0).
+- **8710:** papel `authenticated` sem claims é recusado.
+- **8712–8713:** tolerância `1e12` limitada a 240 sem estourar `int`.
+- **8711:** mover a data e marcar `no_show` no mesmo UPDATE conta pela data nova.
+- **8720–8721:** sem EXECUTE para papéis de API; reaplicar mantém um trigger.
+- **C-87-1 (8730/8731):** corpo sem a comparação deixa o N1 passar; reaplicar a
+  migration restaura a recusa.
+
+**Resultados observados em 07/12/2026** (PostgreSQL 17, macOS): 17/17.
+O que NÃO prova: PostgREST/JWT. A função não precisa de entrada no
+`scripts/function-acl-allowlist.json`: não tem EXECUTE para nenhum papel de API.
