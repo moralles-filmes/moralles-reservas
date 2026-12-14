@@ -427,7 +427,7 @@ function ShareTab({
             <input
               ref={pdfRef}
               type="file"
-              accept="application/pdf"
+              accept="application/pdf,.pdf"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];

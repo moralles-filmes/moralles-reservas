@@ -25,21 +25,42 @@ const MAX_BYTES: Record<AssetKind, number> = {
 };
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+// Tipo vazio/octet-stream: arquivo sem extensão ou picker que não informa o
+// tipo (alguns Android). Quem decide é o conteúdo (`isPdfHeader`).
+const PDF_TYPES = ["application/pdf", "", "application/octet-stream"];
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 
-/** Mensagem de erro para o usuário, ou null se o arquivo serve. */
+/** Os 5 primeiros bytes são `%PDF-`. */
+export function isPdfHeader(head: Uint8Array): boolean {
+  return head.length >= PDF_MAGIC.length && PDF_MAGIC.every((b, i) => head[i] === b);
+}
+
+/**
+ * Mensagem de erro para o usuário, ou null se o arquivo serve. Para
+ * `menu_pdf`, `head` são os primeiros bytes do arquivo; sem eles, recusa.
+ */
 export function validateUnitAssetFile(
   kind: AssetKind,
   file: { type: string; size: number },
+  head?: Uint8Array,
 ): string | null {
   if (kind === "menu_pdf") {
-    if (file.type !== "application/pdf") return "Formato não suportado. Envie um PDF.";
+    if (!PDF_TYPES.includes(file.type)) return "Formato não suportado. Envie um PDF.";
   } else if (!IMAGE_TYPES.includes(file.type)) {
     return "Formato não suportado. Use JPG, PNG, WebP ou AVIF.";
   }
   if (file.size > MAX_BYTES[kind]) {
     return `Arquivo muito grande. Limite: ${MAX_BYTES[kind] / (1024 * 1024)}MB.`;
   }
+  if (kind === "menu_pdf" && (!head || !isPdfHeader(head))) {
+    return "O arquivo não é um PDF válido.";
+  }
   return null;
+}
+
+/** Content-Type do upload: o PDF sobe sempre como `application/pdf`. */
+export function unitAssetContentType(kind: AssetKind, fileType: string): string {
+  return kind === "menu_pdf" ? "application/pdf" : fileType;
 }
 
 /**
