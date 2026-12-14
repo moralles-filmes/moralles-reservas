@@ -52,10 +52,21 @@ export async function probePublicFile(
   }
 }
 
+/** Marca na URL do cardápio quando o PDF não abriu: o portal esconde o botão e avisa. */
+const PDF_UNAVAILABLE_PARAM = "pdf";
+const PDF_UNAVAILABLE_VALUE = "indisponivel";
+
+export function menuPdfUnavailable(search: string): boolean {
+  return new URLSearchParams(search).get(PDF_UNAVAILABLE_PARAM) === PDF_UNAVAILABLE_VALUE;
+}
+
 /**
- * Destino do /m/<slug>/pdf conferindo o arquivo: apagado → o cardápio; incerto
- * → o PDF mesmo assim (melhor esforço: a alternativa esconderia um arquivo que
- * provavelmente existe).
+ * Destino do /m/<slug>/pdf conferindo o arquivo: apagado → o cardápio com a
+ * marca de indisponível (sem ela, o botão do portal levaria de volta ao mesmo
+ * redirect, num clique que não faz nada); incerto → o PDF mesmo assim (melhor
+ * esforço: a alternativa esconderia um arquivo que provavelmente existe). O
+ * Storage também responde 400 em alguns erros passageiros; aí o cliente vê o
+ * aviso e o cardápio, e pode tentar de novo.
  */
 export async function resolveMenuPdfRedirect(input: {
   slug: string;
@@ -66,7 +77,9 @@ export async function resolveMenuPdfRedirect(input: {
   const target = menuPdfRedirectTarget(input);
   const fallback = `/m/${input.slug}`;
   if (target === fallback) return fallback;
-  return (await input.probe(target)) === "missing" ? fallback : target;
+  return (await input.probe(target)) === "missing"
+    ? `${fallback}?${PDF_UNAVAILABLE_PARAM}=${PDF_UNAVAILABLE_VALUE}`
+    : target;
 }
 
 /**

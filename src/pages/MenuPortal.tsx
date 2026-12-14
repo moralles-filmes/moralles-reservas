@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchMenuPublic } from "@/features/cardapio/api";
-import { isMenuPdfPath } from "@/lib/menu-pdf";
+import { isMenuPdfPath, menuPdfUnavailable } from "@/lib/menu-pdf";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { DEFAULT_MENU_THEME, type MenuTheme } from "@/types/reserva";
@@ -16,6 +16,7 @@ function safeColor(value: unknown, fallback: string): string {
 
 export default function MenuPortal() {
   const { slug } = useParams<{ slug: string }>();
+  const pdfUnavailable = menuPdfUnavailable(useLocation().search);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["menu-public", slug],
@@ -121,7 +122,11 @@ export default function MenuPortal() {
             >
               {unit.name}
             </p>
-            {isMenuPdfPath(menu.pdf_path) && (
+            {pdfUnavailable ? (
+              <p className="mt-3 text-sm" role="status" style={{ color: theme.font_secondary }}>
+                O PDF do cardápio está indisponível no momento. Veja o cardápio abaixo.
+              </p>
+            ) : isMenuPdfPath(menu.pdf_path) && (
               <a
                 href={`/m/${menu.slug}/pdf`}
                 className="mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-opacity hover:opacity-80"

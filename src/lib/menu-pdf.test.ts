@@ -4,6 +4,7 @@ import {
   isMenuPdfPath,
   menuPdfLink,
   menuPdfRedirectTarget,
+  menuPdfUnavailable,
   probePublicFile,
   resolveMenuPdfRedirect,
   staleMenuAssetPaths,
@@ -98,9 +99,9 @@ describe("resolveMenuPdfRedirect", () => {
       .toBe(`https://cdn/${PATH}`);
   });
 
-  it("arquivo apagado: volta para o cardápio", async () => {
+  it("arquivo apagado: volta para o cardápio avisando que o PDF está indisponível", async () => {
     expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: PATH, publicUrlOf, probe: probe("missing") }))
-      .toBe("/m/s");
+      .toBe("/m/s?pdf=indisponivel");
   });
 
   it("conferência incerta (storage fora do ar): abre o PDF mesmo assim", async () => {
@@ -112,6 +113,15 @@ describe("resolveMenuPdfRedirect", () => {
     const p = probe("exists");
     expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: null, publicUrlOf, probe: p })).toBe("/m/s");
     expect(p).not.toHaveBeenCalled();
+  });
+});
+
+describe("menuPdfUnavailable", () => {
+  it("só com ?pdf=indisponivel", () => {
+    expect(menuPdfUnavailable("?pdf=indisponivel")).toBe(true);
+    expect(menuPdfUnavailable("?x=1&pdf=indisponivel")).toBe(true);
+    expect(menuPdfUnavailable("")).toBe(false);
+    expect(menuPdfUnavailable("?pdf=outro")).toBe(false);
   });
 });
 
