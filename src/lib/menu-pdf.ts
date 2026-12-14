@@ -27,6 +27,22 @@ export function menuPdfRedirectTarget(input: {
   return isSafeHttpUrl(url) ? url : fallback;
 }
 
+/**
+ * Cardápio que a IA usa: o ativo mais recente da unidade — o mesmo critério da
+ * leitura em `_shared/agent/system-prompt.ts` (`active`, `created_at` desc).
+ */
+export function agentMenuId(
+  menus: ReadonlyArray<{ id: string; active: boolean; created_at: string }>,
+): string | null {
+  let best: { id: string; t: number } | null = null;
+  for (const m of menus) {
+    if (!m.active) continue;
+    const t = new Date(m.created_at).getTime();
+    if (!best || t > best.t) best = { id: m.id, t };
+  }
+  return best?.id ?? null;
+}
+
 /** Caminhos que ficaram sem uso depois de salvar: o anterior e os enviados na sessão. */
 export function staleMenuAssetPaths(input: {
   saved: string | null;

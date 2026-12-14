@@ -4,11 +4,12 @@ import { useCurrentUnit } from "@/hooks/useCurrentUnit";
 import {
   useDeleteMenu,
   useMenu,
+  useMenus,
   useUpdateMenu,
 } from "@/hooks/useMenus";
 import { useUnitAssetUpload } from "@/hooks/useUnitAssetUpload";
 import { deleteUnitAssetsByPaths, deleteUnitAssetsByUrls, unitAssetPublicUrl } from "@/lib/storage";
-import { isMenuPdfPath, menuPdfLink, staleMenuAssetPaths } from "@/lib/menu-pdf";
+import { agentMenuId, isMenuPdfPath, menuPdfLink, staleMenuAssetPaths } from "@/lib/menu-pdf";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -201,6 +202,7 @@ function ShareTab({
 }: {
   publicUrl: string;
   menu: {
+    id: string;
     name: string;
     slug: string;
     cover_image_url: string | null;
@@ -218,6 +220,10 @@ function ShareTab({
 }) {
   const upload = useUnitAssetUpload();
   const pdfUpload = useUnitAssetUpload();
+  // A IA usa só o cardápio ativo mais recente; o texto de apoio diz isso.
+  const { data: unitMenus } = useMenus(unitId);
+  const aiMenuId = unitMenus ? agentMenuId(unitMenus) : undefined;
+  const aiMenuName = unitMenus?.find((m) => m.id === aiMenuId)?.name;
   const [name, setName] = useState(menu.name);
   const [coverUrl, setCoverUrl] = useState<string | null>(menu.cover_image_url);
   const [pdfPath, setPdfPath] = useState<string | null>(menu.pdf_path);
@@ -431,7 +437,15 @@ function ShareTab({
             />
           </div>
           <p className="text-xs text-muted-foreground">
-            Até 15 MB. A IA envia este PDF quando o cliente pede o cardápio. Link fixo:{" "}
+            Até 15 MB.{" "}
+            {aiMenuId === undefined
+              ? null
+              : aiMenuId === menu.id
+                ? "A IA envia este PDF quando o cliente pede o cardápio. "
+                : aiMenuName
+                  ? `A IA usa só o cardápio ativo mais recente (${aiMenuName}), então não envia este PDF. `
+                  : "A IA só usa um cardápio ativo; ative este para ela enviar o PDF. "}
+            Link fixo:{" "}
             <span className="break-all">{menuPdfLink(window.location.origin, menu.slug)}</span>
           </p>
         </div>

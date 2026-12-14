@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMenuPdfPath, menuPdfLink, menuPdfRedirectTarget, staleMenuAssetPaths } from "./menu-pdf";
+import { agentMenuId, isMenuPdfPath, menuPdfLink, menuPdfRedirectTarget, staleMenuAssetPaths } from "./menu-pdf";
 
 const UNIT = "a0d87000-0000-4000-8000-0000000000a1";
 const OTHER = "a0d87000-0000-4000-8000-0000000000a2";
@@ -48,6 +48,21 @@ describe("menuPdfRedirectTarget", () => {
 
   it("URL pública insegura volta para o cardápio", () => {
     expect(menuPdfRedirectTarget({ slug: "s", pdfPath: PATH, publicUrlOf: () => "javascript:alert(1)" })).toBe("/m/s");
+  });
+});
+
+describe("agentMenuId", () => {
+  it("é o ativo mais recente, como o prompt da IA escolhe", () => {
+    expect(agentMenuId([
+      { id: "almoco", active: true, created_at: "2026-09-01T00:00:00Z" },
+      { id: "jantar", active: true, created_at: "2026-10-01T00:00:00.000+00:00" },
+      { id: "antigo", active: false, created_at: "2026-12-01T00:00:00Z" },
+    ])).toBe("jantar");
+  });
+
+  it("sem cardápio ativo, nenhum", () => {
+    expect(agentMenuId([{ id: "x", active: false, created_at: "2026-09-01T00:00:00Z" }])).toBeNull();
+    expect(agentMenuId([])).toBeNull();
   });
 });
 
