@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import { deleteUnitAssetByUrl, deleteUnitAssetsByUrls } from "@/lib/storage";
+import { deleteUnitAssetByUrl, deleteUnitAssetsByPaths, deleteUnitAssetsByUrls } from "@/lib/storage";
+import { staleMenuAssetPaths } from "@/lib/menu-pdf";
 import type { Menu, MenuTheme } from "@/types/reserva";
 
 const SLUG_ALPHABET = "abcdefghijkmnopqrstuvwxyz23456789";
@@ -105,6 +106,7 @@ export function useUpdateMenu(unitId: string) {
       input: { id: string } & Partial<{
         name: string;
         cover_image_url: string | null;
+        pdf_path: string | null;
         theme: MenuTheme;
         active: boolean;
         sort_order: number;
@@ -113,14 +115,17 @@ export function useUpdateMenu(unitId: string) {
       const { id, ...patch } = input;
       // Se cover_image_url está mudando, captura a antiga p/ apagar do
       // bucket depois (best-effort). Cobre Trocar e Remover capa.
+      // Mesmo para o PDF (Trocar e Remover PDF), por caminho.
       let oldCover: string | null = null;
-      if (patch.cover_image_url !== undefined) {
+      let oldPdf: string | null = null;
+      if (patch.cover_image_url !== undefined || patch.pdf_path !== undefined) {
         const { data: prev } = await supabase
           .from("menus")
-          .select("cover_image_url")
+          .select("cover_image_url, pdf_path")
           .eq("id", id)
           .maybeSingle();
         oldCover = (prev?.cover_image_url as string | null) ?? null;
+        oldPdf = (prev?.pdf_path as string | null) ?? null;
       }
       const { data, error } = await supabase
         .from("menus")
@@ -129,8 +134,12 @@ export function useUpdateMenu(unitId: string) {
         .select()
         .single();
       if (error) throw error;
-      if (oldCover && oldCover !== patch.cover_image_url) {
+      if (patch.cover_image_url !== undefined && oldCover && oldCover !== patch.cover_image_url) {
         await deleteUnitAssetByUrl(oldCover);
+      }
+      if (patch.pdf_path !== undefined) {
+        const stale = staleMenuAssetPaths({ saved: patch.pdf_path, previous: oldPdf, uploadedThisSession: [] });
+        await deleteUnitAssetsByPaths(stale, (data as Menu).unit_id);
       }
       return data as Menu;
     },
@@ -152,7 +161,7 @@ export function useDeleteMenu(unitId: string) {
       const [{ data: menu }, { data: pages }] = await Promise.all([
         supabase
           .from("menus")
-          .select("cover_image_url")
+          .select("cover_image_url, pdf_path, unit_id")
           .eq("id", id)
           .maybeSingle(),
         supabase
@@ -169,6 +178,10 @@ export function useDeleteMenu(unitId: string) {
         ...((pages ?? []).map((p) => p.image_url as string)),
       ];
       await deleteUnitAssetsByUrls(urlsToRemove);
+      const pdfPath = menu?.pdf_path as string | null | undefined;
+      if (pdfPath && menu?.unit_id) {
+        await deleteUnitAssetsByPaths([pdfPath], menu.unit_id as string);
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["menus", unitId] });
