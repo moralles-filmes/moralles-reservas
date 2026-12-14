@@ -13,6 +13,16 @@
 --    Corpo idêntico ao da 20260520000000, mais o trecho entre os marcadores
 --    `-- <pdf>` / `-- </pdf>` (o pré-voo 88 os usa no controle C-88-2).
 --
+-- Rollback (ordem obrigatória; funções SQL não rastreiam dependência de coluna):
+--   1. restaurar get_menu_public com o corpo da 038 e a ACL da 085 (revoke de
+--      public + grant a anon, authenticated) e list_orphan_unit_assets com o
+--      corpo da 20260520000000 — NÃO restaurar só a limpeza com PDFs salvos: o
+--      worker de domingo os apagaria;
+--   2. alter table public.menus drop constraint menus_pdf_path_shape_check;
+--   3. alter table public.menus drop column pdf_path;
+--   4. apagar os PDFs do bucket só depois de confirmar que a feature saiu.
+--   Dropar a coluna antes do passo 1 derruba /m/<slug> (42703 em runtime).
+--
 -- Idempotente. Pré-voo: supabase/tests/local-preflight/88-menu-pdf.sql.
 
 begin;

@@ -68,6 +68,8 @@ presentes agendaria jobs apontando para lá.
 | `79-instagram-module.sql` | Casos e controles positivos do módulo Instagram (ordinais 7901–7999 e 79101–79199, ver a seção 79). Task 1.1: IG-1.1..IG-1.6 (7901–7906) e C-IG-1.1..C-IG-1.6 (7908–7913). Banco **próprio** `ig79`. |
 | `88a-menu-pdf-bootstrap.sql` | Base do 88 (cardápio em PDF): `organizations`/`units` com `is_public`, `menus`/`menu_pages`/`menu_banners` na forma da 038, `storage.objects` mínimo e os corpos de produção de `get_menu_public` (038) e `list_orphan_unit_assets` (20260520000000) com a ACL da 085. Cria os papéis de API se faltarem (roda em cluster Postgres puro). **Recusa rodar depois da migration.** |
 | `88-menu-pdf.sql` | 8801–8811 e os controles C-88-1/C-88-2 da migration `20261214120000_menu_pdf.sql` (ver a seção 88). |
+| `89a-menus-papel-bootstrap.sql` | Base do 89: roda **depois** de `88a` + `20261214120000` no mesmo banco e acrescenta `auth.uid()`/`auth.role()` (forma do `81a`), `unit_members`, `platform_admins`, `app_private.is_unit_manager` (verbatim da `20261030120000`), `app_private.is_platform_admin`, grants de tabela do módulo e as fixtures de papel. Sem RLS no módulo: mede só o trigger. **Recusa rodar depois da migration.** |
+| `89-menus-slug-e-papel.sql` | 8901–8916 e os controles C-89-1/C-89-2 da migration `20261214130000_menus_slug_e_papel.sql` (ver a seção 89). |
 
 ## Rodar
 
@@ -3831,3 +3833,45 @@ P supabase/tests/local-preflight/88-menu-pdf.sql            # GREEN88 13/13
 O que NÃO prova: PostgREST, policy de Storage (`unit-assets`) e o worker
 `cleanup-orphan-assets` de ponta a ponta. `get_menu_public` já está na allowlist
 de ACL; `list_orphan_unit_assets` não tem EXECUTE para papel de API.
+
+### 89 — Cardápios: slug e papel de escrita
+
+Pré-voo da migration `20261214130000_menus_slug_e_papel.sql`: CHECK
+`menus_slug_shape_check` (`^[a-z0-9-]{1,64}$`) e o trigger
+`app_private.guard_menu_write()` em `menus`, `menu_pages` e `menu_banners`
+(`42501 menu_write_forbidden` para quem não é owner/gerente/platform_admin). Mesmo
+cluster descartável da seção 88 (porta 54389), **da raiz do repo**:
+
+```bash
+P supabase/tests/local-preflight/88a-menu-pdf-bootstrap.sql
+P supabase/migrations/20261214120000_menu_pdf.sql
+P supabase/tests/local-preflight/89a-menus-papel-bootstrap.sql
+P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # RED (recusa: sem migration)
+P supabase/migrations/20261214130000_menus_slug_e_papel.sql
+P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 18/18
+P supabase/migrations/20261214130000_menus_slug_e_papel.sql        # reaplicar (também em CRLF)
+P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 18/18
+P supabase/tests/local-preflight/88-menu-pdf.sql                   # GREEN88 13/13 com o guard
+```
+
+- **8901/8902/8913:** gerente atualiza e insere página, owner cria cardápio.
+- **8903–8905:** operador recusado em `menus` (UPDATE), `menu_pages` (INSERT) e
+  `menu_banners` (DELETE).
+- **8906/8907:** gerente de outra unidade recusado; gerente não move o cardápio
+  para unidade onde não é gerente.
+- **8908–8910:** platform admin sem membership, `service_role` e sessão sem claims
+  (migration/cron) passam. **8911:** `authenticated` sem claims recusado.
+- **8912:** gerente apaga o cardápio e a cascata leva as páginas (pai já apagado
+  não barra o DELETE da página).
+- **8914:** `abc-123` aceito; `ABC`, `a b`, slug com `\n`, vazio e 65 caracteres
+  recusados com `23514`.
+- **8915/8916:** guard `SECURITY DEFINER`, `search_path=""`, sem EXECUTE para papel
+  de API; um trigger BEFORE INSERT/UPDATE/DELETE por linha em cada tabela.
+- **C-89-1 (8999):** sem o trigger o update do operador passa (e o trigger volta
+  habilitado). **C-89-2 (8998):** sem o CHECK o slug com quebra de linha passa.
+
+**Resultados observados em 14/12/2026** (PostgreSQL 17, scoop): RED pela recusa;
+**18/18** com a migration em LF, reaplicada e em CRLF; 88 em seguida 13/13.
+
+O que NÃO prova: RLS das policies de membro (o bootstrap não liga RLS no
+módulo), PostgREST e Storage.
