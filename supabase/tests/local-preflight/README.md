@@ -66,6 +66,8 @@ presentes agendaria jobs apontando para lá.
 | `68-audit-log-member-allowlist.sql` | AUD-1..5 e CONTROLE-AUD-1 (ordinais 321–325 e 331, migration `20261016181000`): a policy `unit_member_read_audit` de `audit_log` com lista de tabelas. Membro da org lê `customers`/`reservations`/`unit_members` (pelas duas pernas, unidade e organização) e não lê `whatsapp_instances`/`whatsapp_implementations`/`organization_entitlement_overrides`/`whatsapp_instance_cycles` (o retrato dos ciclos que a RPC de exclusão grava); membro de outra org não lê nada da org A; platform admin lê as sete; migration aplicada duas vezes deixa uma policy. O controle recria a policy antiga num subbloco desfeito e vê o vazamento reaparecer. RLS de verdade (`set local role authenticated` + `request.jwt.claims`), banco **`aud67`** da sequência do advisor (00 → 01 → 09a → 106). O arquivo monta o estado de produção anterior à migration e a aplica (`\i`, duas vezes): rodar da raiz do repo. |
 | `79a-instagram-bootstrap.sql` | Base do 79 (módulo Instagram): **default privileges** de tabela e de função emulando o Supabase (sem eles o IG-1.5 fica cego), grant de tabela no que já existe em `public`, USAGE do schema `auth` para os papéis de API (o trigger de carimbo é INVOKER e resolve `auth.uid()` pelo nome), RLS de `unit_members` com as duas policies de produção e as fixtures `a0d79000-…` (org A/UA com owner, gerente e operador; org B/UB com gerente; platform_admin sem membership). **Recusa rodar depois das migrations do Instagram.** |
 | `79-instagram-module.sql` | Casos e controles positivos do módulo Instagram (ordinais 7901–7999 e 79101–79199, ver a seção 79). Task 1.1: IG-1.1..IG-1.6 (7901–7906) e C-IG-1.1..C-IG-1.6 (7908–7913). Banco **próprio** `ig79`. |
+| `87a-menu-pdf-bootstrap.sql` | Base do 87 (cardápio em PDF): `organizations`/`units` com `is_public`, `menus`/`menu_pages`/`menu_banners` na forma da 038, `storage.objects` mínimo e os corpos de produção de `get_menu_public` (038) e `list_orphan_unit_assets` (20260520000000) com a ACL da 085. Cria os papéis de API se faltarem (roda em cluster Postgres puro). **Recusa rodar depois da migration.** |
+| `87-menu-pdf.sql` | 8701–8711 e os controles C-87-1/C-87-2 da migration `20261214120000_menu_pdf.sql` (ver a seção 87). |
 
 ## Rodar
 
@@ -3757,3 +3759,45 @@ RED pela recusa; **14/14** com a migration em LF, reaplicada e em CRLF; 65, 07 e
 
 O que NÃO prova: PostgREST/JWT. O `scripts/function-acl-allowlist.json` não precisa
 de entrada: a função não tem EXECUTE para nenhum papel de API.
+
+### 87 — Cardápio em PDF
+
+Pré-voo da migration `20261214120000_menu_pdf.sql`: coluna `menus.pdf_path` com o
+CHECK `menus_pdf_path_shape_check` (caminho `<unit_id>/menu_pdf-<digitos>.pdf` da
+própria linha), `get_menu_public` devolvendo `menu.pdf_path` e
+`list_orphan_unit_assets` contando o PDF como referenciado. Roda num cluster
+Postgres 17 puro do scoop (sem Docker, sem rede), **da raiz do repo**:
+
+```bash
+PGB="$USERPROFILE/scoop/apps/postgresql17/current/bin"; D="$TEMP/pg87"; rm -rf "$D"
+"$PGB/initdb" -D "$D" -U postgres -A trust -E UTF8
+"$PGB/pg_ctl" -D "$D" -o "-p 54387 -c listen_addresses=localhost -c lc_messages=C" -l "$D.log" -w start
+P() { PGCLIENTENCODING=UTF8 "$PGB/psql" -h localhost -p 54387 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -f "$1"; }
+P supabase/tests/local-preflight/87a-menu-pdf-bootstrap.sql
+P supabase/tests/local-preflight/87-menu-pdf.sql            # RED (recusa: sem migration)
+P supabase/migrations/20261214120000_menu_pdf.sql
+P supabase/tests/local-preflight/87-menu-pdf.sql            # GREEN87 13/13
+P supabase/migrations/20261214120000_menu_pdf.sql           # reaplicar (também em CRLF)
+P supabase/tests/local-preflight/87-menu-pdf.sql            # GREEN87 13/13
+"$PGB/pg_ctl" -D "$D" stop
+```
+
+- **8701/8706:** caminho da própria unidade e `null` (remover) aceitos.
+- **8702–8705:** caminho de outra unidade, URL completa, extensão não-pdf e
+  traversal (`<ua1>/../<ua2>/...`) recusados com `23514`.
+- **8707/8708:** `get_menu_public` como `anon` devolve o caminho do menu ativo;
+  o inativo segue `null`.
+- **8709:** com um PDF salvo e outro solto no bucket, a limpeza lista só o solto.
+- **8710:** ACL — `get_menu_public` para `anon`/`authenticated`, sem PUBLIC;
+  `list_orphan_unit_assets` só `service_role`.
+- **8711:** uma coluna e uma constraint depois de reaplicar.
+- **C-87-1 (8799):** sem o CHECK, o caminho de outra unidade do 8702 passa.
+- **C-87-2 (8798):** o corpo da limpeza sem o trecho `-- <pdf>`…`-- </pdf>` lista o
+  PDF salvo como órfão — é o que o worker de domingo apagaria.
+
+**Resultados observados em 14/12/2026** (PostgreSQL 17, scoop): RED pela recusa;
+**13/13** com a migration em LF, reaplicada e em CRLF.
+
+O que NÃO prova: PostgREST, policy de Storage (`unit-assets`) e o worker
+`cleanup-orphan-assets` de ponta a ponta. `get_menu_public` já está na allowlist
+de ACL; `list_orphan_unit_assets` não tem EXECUTE para papel de API.
