@@ -577,11 +577,14 @@ export async function loadAgentSystemPrompt(
   );
 
   // ── Cardápio digital ativo (link público pra mandar ao cliente quando perguntar)
+  // Com PDF, também o link fixo /m/<slug>/pdf (o portal redireciona para o
+  // arquivo atual). O link sai do slug; o caminho salvo nunca entra no prompt.
   let menuPublicUrl: string | null = null;
+  let menuPdfUrl: string | null = null;
   if (unitSlug) {
     const { data: activeMenu } = await supabase
       .from("menus")
-      .select("slug")
+      .select("slug, pdf_path")
       .eq("unit_id", unitId)
       .eq("active", true)
       .order("created_at", { ascending: false })
@@ -590,6 +593,9 @@ export async function loadAgentSystemPrompt(
     if (activeMenu?.slug) {
       const appBaseUrl = args.appBaseUrl();
       menuPublicUrl = `${appBaseUrl}/m/${activeMenu.slug}`;
+      if (typeof activeMenu.pdf_path === "string" && activeMenu.pdf_path.length > 0) {
+        menuPdfUrl = `${menuPublicUrl}/pdf`;
+      }
     }
   }
 
@@ -706,6 +712,7 @@ export async function loadAgentSystemPrompt(
     shop(unitRow?.payment_methods) && `- Formas de pagamento: ${shop(unitRow?.payment_methods)}`,
     facilities.length > 0 && `- Facilidades: ${facilities.join(", ")}`,
     menuPublicUrl && `- Cardápio digital (envie o link quando o cliente pedir o cardápio): ${menuPublicUrl}`,
+    menuPdfUrl && `- Cardápio em PDF (envie quando o cliente pedir o cardápio ou perguntar o que vem nos pratos): ${menuPdfUrl}`,
     shortName(unitRow?.phone) && `- Telefone do restaurante: ${shortName(unitRow?.phone)}`,
     shortName(unitRow?.instagram) && `- Instagram: @${shortName(unitRow?.instagram).replace(/^@/, "")}`,
     shortName(unitRow?.website) && `- Site: ${shortName(unitRow?.website)}`,

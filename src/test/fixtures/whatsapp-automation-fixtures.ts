@@ -114,7 +114,7 @@ function createChatRequestIO(base: { ids: { unit: string; organization: string; 
     business_hours: 'unit_id,day_of_week,open_time,close_time,is_closed',
     special_dates: 'unit_id,date,name,is_closed,open_time,close_time',
     table_blocks: 'unit_id,table_id,title,reason,hall_id,blocked_from,blocked_to',
-    menus: 'unit_id,slug,active,created_at',
+    menus: 'unit_id,slug,active,created_at,pdf_path',
     voucher_rules: 'id,unit_id,trigger_type,discount_percent,validity_days,min_rating,visits_required,days_window,active,created_at',
     vouchers: 'id,unit_id,customer_id,rule_id,code,discount_percent,status,issued_at,created_at,expires_at',
     webhook_executions: 'request_id,unit_id,channel_id,phone_hash,outcome,error,duration_ms,meta',

@@ -665,7 +665,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -2124,7 +2124,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -3685,7 +3685,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -5832,7 +5832,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -6999,7 +6999,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -8845,7 +8845,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
@@ -10075,7 +10075,7 @@ exports[`turno do agente no webhook-whatsapp real — paridade comportamental > 
     {
       "operation": "select:menus",
       "value": {
-        "columns": "slug",
+        "columns": "slug, pdf_path",
         "filters": [
           [
             "eq",
