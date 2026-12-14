@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { fetchMenuPublic } from "@/lib/menu-public";
+import { fetchMenuPublic } from "@/features/cardapio/api";
 import { isMenuPdfPath } from "@/lib/menu-pdf";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";

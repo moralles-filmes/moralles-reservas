@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { fetchMenuPublic } from "@/lib/menu-public";
+import { fetchMenuPublic } from "@/features/cardapio/api";
 import { menuPdfRedirectTarget } from "@/lib/menu-pdf";
 import { unitAssetPublicUrl } from "@/lib/storage";
 
