@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { agentMenuId, isMenuPdfPath, menuPdfLink, menuPdfRedirectTarget, staleMenuAssetPaths } from "./menu-pdf";
+import { describe, expect, it, vi } from "vitest";
+import {
+  agentMenuId,
+  isMenuPdfPath,
+  menuPdfLink,
+  menuPdfRedirectTarget,
+  probePublicFile,
+  resolveMenuPdfRedirect,
+  staleMenuAssetPaths,
+} from "./menu-pdf";
 
 const UNIT = "a0d87000-0000-4000-8000-0000000000a1";
 const OTHER = "a0d87000-0000-4000-8000-0000000000a2";
@@ -28,6 +36,10 @@ describe("menuPdfLink", () => {
   it("é o link fixo do cardápio", () => {
     expect(menuPdfLink("https://app.exemplo", "cardapio")).toBe("https://app.exemplo/m/cardapio/pdf");
   });
+
+  it("sem origem é o caminho, que o painel mostra", () => {
+    expect(menuPdfLink("", "s")).toBe("/m/s/pdf");
+  });
 });
 
 describe("menuPdfRedirectTarget", () => {
@@ -48,6 +60,58 @@ describe("menuPdfRedirectTarget", () => {
 
   it("URL pública insegura volta para o cardápio", () => {
     expect(menuPdfRedirectTarget({ slug: "s", pdfPath: PATH, publicUrlOf: () => "javascript:alert(1)" })).toBe("/m/s");
+  });
+});
+
+describe("probePublicFile", () => {
+  const fetchWith = (status: number) => vi.fn(async () => new Response(null, { status })) as unknown as typeof fetch;
+
+  it("2xx existe; 400 e 404 não existem; outro status é incerto", async () => {
+    expect(await probePublicFile("https://cdn/a.pdf", fetchWith(200))).toBe("exists");
+    expect(await probePublicFile("https://cdn/a.pdf", fetchWith(404))).toBe("missing");
+    expect(await probePublicFile("https://cdn/a.pdf", fetchWith(400))).toBe("missing");
+    expect(await probePublicFile("https://cdn/a.pdf", fetchWith(500))).toBe("unknown");
+  });
+
+  it("usa HEAD", async () => {
+    const f = fetchWith(200);
+    await probePublicFile("https://cdn/a.pdf", f);
+    expect(f).toHaveBeenCalledWith("https://cdn/a.pdf", expect.objectContaining({ method: "HEAD" }));
+  });
+
+  it("erro de rede ou timeout é incerto", async () => {
+    const throws = vi.fn(async () => { throw new TypeError("network"); }) as unknown as typeof fetch;
+    expect(await probePublicFile("https://cdn/a.pdf", throws)).toBe("unknown");
+    const hangs = vi.fn((_u: string, init?: RequestInit) => new Promise<Response>((_r, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    })) as unknown as typeof fetch;
+    expect(await probePublicFile("https://cdn/a.pdf", hangs, 10)).toBe("unknown");
+  });
+});
+
+describe("resolveMenuPdfRedirect", () => {
+  const publicUrlOf = (p: string) => `https://cdn/${p}`;
+  const probe = (r: "exists" | "missing" | "unknown") => vi.fn(async () => r);
+
+  it("arquivo existe: abre o PDF", async () => {
+    expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: PATH, publicUrlOf, probe: probe("exists") }))
+      .toBe(`https://cdn/${PATH}`);
+  });
+
+  it("arquivo apagado: volta para o cardápio", async () => {
+    expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: PATH, publicUrlOf, probe: probe("missing") }))
+      .toBe("/m/s");
+  });
+
+  it("conferência incerta (storage fora do ar): abre o PDF mesmo assim", async () => {
+    expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: PATH, publicUrlOf, probe: probe("unknown") }))
+      .toBe(`https://cdn/${PATH}`);
+  });
+
+  it("sem PDF não confere nada", async () => {
+    const p = probe("exists");
+    expect(await resolveMenuPdfRedirect({ slug: "s", pdfPath: null, publicUrlOf, probe: p })).toBe("/m/s");
+    expect(p).not.toHaveBeenCalled();
   });
 });
 

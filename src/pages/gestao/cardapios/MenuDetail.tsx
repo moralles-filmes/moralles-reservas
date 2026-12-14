@@ -446,7 +446,15 @@ function ShareTab({
                   ? `A IA usa só o cardápio ativo mais recente (${aiMenuName}), então não envia este PDF. `
                   : "A IA só usa um cardápio ativo; ative este para ela enviar o PDF. "}
             Link fixo:{" "}
-            <span className="break-all">{menuPdfLink(window.location.origin, menu.slug)}</span>
+            {/* Só o caminho: o painel não sabe o domínio (APP_BASE_URL) que a IA usa. */}
+            <a
+              href={menuPdfLink("", menu.slug)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="break-all underline underline-offset-2"
+            >
+              {menuPdfLink("", menu.slug)}
+            </a>
           </p>
         </div>
 

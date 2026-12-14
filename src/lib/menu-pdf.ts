@@ -27,6 +27,48 @@ export function menuPdfRedirectTarget(input: {
   return isSafeHttpUrl(url) ? url : fallback;
 }
 
+export type FileProbe = "exists" | "missing" | "unknown";
+
+/**
+ * `HEAD` na URL pública: 2xx existe, 400/404 não existe (o Storage responde
+ * 400 para objeto ausente), qualquer outra coisa — status, erro de rede ou
+ * timeout — é incerta.
+ */
+export async function probePublicFile(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = 4000,
+): Promise<FileProbe> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, { method: "HEAD", signal: controller.signal });
+    if (res.ok) return "exists";
+    return res.status === 400 || res.status === 404 ? "missing" : "unknown";
+  } catch {
+    return "unknown";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Destino do /m/<slug>/pdf conferindo o arquivo: apagado → o cardápio; incerto
+ * → o PDF mesmo assim (melhor esforço: a alternativa esconderia um arquivo que
+ * provavelmente existe).
+ */
+export async function resolveMenuPdfRedirect(input: {
+  slug: string;
+  pdfPath: unknown;
+  publicUrlOf: (path: string) => string;
+  probe: (url: string) => Promise<FileProbe>;
+}): Promise<string> {
+  const target = menuPdfRedirectTarget(input);
+  const fallback = `/m/${input.slug}`;
+  if (target === fallback) return fallback;
+  return (await input.probe(target)) === "missing" ? fallback : target;
+}
+
 /**
  * Cardápio que a IA usa: o ativo mais recente da unidade — o mesmo critério da
  * leitura em `_shared/agent/system-prompt.ts` (`active`, `created_at` desc).

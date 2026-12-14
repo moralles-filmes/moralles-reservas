@@ -3,12 +3,12 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { fetchMenuPublic } from "@/features/cardapio/api";
-import { menuPdfRedirectTarget } from "@/lib/menu-pdf";
+import { probePublicFile, resolveMenuPdfRedirect } from "@/lib/menu-pdf";
 import { unitAssetPublicUrl } from "@/lib/storage";
 
 /**
  * /m/<slug>/pdf — link fixo que a IA envia. Abre o PDF atual do cardápio;
- * sem PDF, cardápio inativo ou loja não pública, cai em /m/<slug>, que já
+ * sem PDF, arquivo apagado, cardápio inativo ou loja não pública, cai em /m/<slug>, que já
  * mostra "Cardápio não encontrado" quando for o caso.
  */
 export default function MenuPdfRedirect() {
@@ -22,13 +22,18 @@ export default function MenuPdfRedirect() {
 
   useEffect(() => {
     if (!isSuccess && !isError) return;
-    window.location.replace(
-      menuPdfRedirectTarget({
-        slug,
-        pdfPath: isSuccess ? data?.menu?.pdf_path : null,
-        publicUrlOf: unitAssetPublicUrl,
-      }),
-    );
+    let cancelled = false;
+    void resolveMenuPdfRedirect({
+      slug,
+      pdfPath: isSuccess ? data?.menu?.pdf_path : null,
+      publicUrlOf: unitAssetPublicUrl,
+      probe: (url) => probePublicFile(url),
+    }).then((target) => {
+      if (!cancelled) window.location.replace(target);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isSuccess, isError, data, slug]);
 
   return (
