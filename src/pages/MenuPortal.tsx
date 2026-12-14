@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { fetchMenuPublic } from "@/lib/menu-public";
+import { isMenuPdfPath } from "@/lib/menu-pdf";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { DEFAULT_MENU_THEME, type MenuTheme } from "@/types/reserva";
 import { cn, isSafeHttpUrl } from "@/lib/utils";
 
@@ -13,39 +14,12 @@ function safeColor(value: unknown, fallback: string): string {
   return typeof value === "string" && HEX_RE.test(value) ? value : fallback;
 }
 
-interface MenuPublicResponse {
-  menu: {
-    id: string;
-    slug: string;
-    name: string;
-    cover_image_url: string | null;
-    theme: MenuTheme;
-  };
-  unit: {
-    id: string;
-    name: string;
-    slug: string;
-    logo_url: string | null;
-  };
-  pages: Array<{ id: string; image_url: string; sort_order: number }>;
-  banners: {
-    home: Array<{ id: string; image_url: string; link_url: string | null }>;
-    content: Array<{ id: string; image_url: string; link_url: string | null }>;
-  };
-}
-
 export default function MenuPortal() {
   const { slug } = useParams<{ slug: string }>();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["menu-public", slug],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_menu_public", {
-        p_slug: slug,
-      });
-      if (error) throw error;
-      return data as MenuPublicResponse | null;
-    },
+    queryFn: () => fetchMenuPublic(slug!),
     enabled: !!slug,
   });
 
@@ -147,6 +121,16 @@ export default function MenuPortal() {
             >
               {unit.name}
             </p>
+            {isMenuPdfPath(menu.pdf_path) && (
+              <a
+                href={`/m/${menu.slug}/pdf`}
+                className="mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-opacity hover:opacity-80"
+                style={{ color: theme.accent, borderColor: theme.accent }}
+              >
+                <FileText className="h-4 w-4" aria-hidden />
+                Ver cardápio em PDF
+              </a>
+            )}
           </div>
         </div>
       </header>
