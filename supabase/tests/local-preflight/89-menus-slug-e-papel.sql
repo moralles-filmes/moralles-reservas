@@ -145,6 +145,87 @@ where (t.tgrelid, t.tgname) in (
   ('public.menu_pages'::regclass, 'menu_pages_write_role_guard'),
   ('public.menu_banners'::regclass, 'menu_banners_write_role_guard'));
 
+-- 8917–8924: ramos que o 8901–8913 não cobrem (revisão da branch e rls-auditor).
+do $$
+declare
+  ger_a  text := 'a0d89000-0000-4000-8000-0000000000b2';  -- gerente UA1, operador UA2
+  oper_a text := 'a0d89000-0000-4000-8000-0000000000b3';
+  padm   text := 'a0d89000-0000-4000-8000-0000000000b9';
+  m1     text := 'a0d88000-0000-4000-8000-0000000000e1';
+  m3     text := 'a0d89000-0000-4000-8000-0000000000e3';  -- cardápio de UA2
+  ua1    text := 'a0d88000-0000-4000-8000-0000000000a1';
+  ua2    text := 'a0d88000-0000-4000-8000-0000000000a2';
+  page   text := 'a0d89000-0000-4000-8000-0000000000c1';
+  banner text := 'a0d89000-0000-4000-8000-0000000000d1';
+  denied text := '42501:menu_write_forbidden';
+  r1 text; r2 text; r3 text;
+begin
+  r1 := pg_temp.run_as(padm, format('insert into public.menu_pages(menu_id, image_url) values (%L, %L)', m1, 'https://x/p.jpg'));
+  r2 := pg_temp.run_as(padm, format('update public.menu_banners set active = true where id = %L', banner));
+  insert into t_res values (8917, 'platform admin escreve em menu_pages e menu_banners',
+    r1 = 'ok' and r2 = 'ok', format('pages=%s banners=%s', r1, r2));
+
+  r1 := pg_temp.run_as(ger_a, format('update public.menu_banners set active = true where id = %L', banner));
+  insert into t_res values (8918, 'gerente atualiza banner', r1 = 'ok', r1);
+
+  r1 := pg_temp.run_as(oper_a, format('update public.menu_pages set sort_order = 9 where id = %L', page));
+  r2 := pg_temp.run_as(oper_a, format('delete from public.menu_pages where id = %L', page));
+  r3 := pg_temp.run_as(oper_a, format('insert into public.menus(unit_id, slug, name) values (%L, %L, %L)', ua1, 'm89-oper', 'X'));
+  insert into t_res values (8919, 'operador não altera nem apaga página nem cria cardápio',
+    r1 = denied and r2 = denied and r3 = denied, format('upd=%s del=%s ins=%s', r1, r2, r3));
+
+  r1 := pg_temp.run_as(ger_a, format('update public.menu_pages set menu_id = %L where id = %L', m3, page));
+  insert into t_res values (8920, 'gerente não move página para cardápio de unidade onde é operador', r1 = denied, r1);
+
+  r1 := pg_temp.run_as(ger_a, format('update public.menu_banners set unit_id = %L where id = %L', ua2, banner));
+  insert into t_res values (8921, 'gerente não move banner para unidade onde é operador', r1 = denied, r1);
+
+  r1 := pg_temp.run_as(ger_a, format('update public.menus set name = %L where id = %L', 'X', m3));
+  insert into t_res values (8922, 'papel misto: gerente de UA1 é recusado no cardápio de UA2', r1 = denied, r1);
+
+  -- authenticated com claims '{}' (sem role nem sub).
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    set local role authenticated;
+    execute format('update public.menus set name = %L where id = %L', 'X', m1);
+    r1 := 'ok';
+    raise exception using errcode = 'P0089';
+  exception
+    when sqlstate 'P0089' then reset role;
+    when others then r1 := sqlstate || ':' || sqlerrm; reset role;
+  end;
+  insert into t_res values (8923, 'authenticated com claims {} recusado', r1 = denied, r1);
+
+  -- menu_id inexistente: a mesma recusa de unidade alheia (sem oráculo), antes da FK.
+  r1 := pg_temp.run_as(ger_a, format('insert into public.menu_pages(menu_id, image_url) values (%L, %L)',
+    'a0d89000-0000-4000-8000-0000000000ff', 'https://x/p.jpg'));
+  insert into t_res values (8924, 'menu_id inexistente recebe a mesma recusa', r1 = denied, r1);
+end $$;
+
+-- 8925: TRUNCATE pula trigger por linha e RLS; revogado de anon/authenticated nas três tabelas.
+insert into t_res
+select 8925, 'TRUNCATE revogado de anon e authenticated',
+       bool_and(not has_table_privilege(r.rol, t.tbl, 'TRUNCATE')),
+       string_agg(format('%s/%s=%s', r.rol, t.tbl, has_table_privilege(r.rol, t.tbl, 'TRUNCATE')), ' ')
+from unnest(array['anon','authenticated']) r(rol)
+cross join unnest(array['public.menus','public.menu_pages','public.menu_banners']) t(tbl);
+
+-- C-89-3 (8997), controle positivo: sem o trigger de menu_pages, o move do 8920 passa.
+do $$
+declare r text;
+begin
+  begin
+    alter table public.menu_pages disable trigger menu_pages_write_role_guard;
+    r := pg_temp.run_as('a0d89000-0000-4000-8000-0000000000b2',
+      format('update public.menu_pages set menu_id = %L where id = %L',
+        'a0d89000-0000-4000-8000-0000000000e3', 'a0d89000-0000-4000-8000-0000000000c1'));
+    raise exception using errcode = 'P0089';
+  exception
+    when sqlstate 'P0089' then null;
+  end;
+  insert into t_res values (8997, 'C-89-3 sem trigger em menu_pages a página muda de unidade', r = 'ok', r);
+end $$;
+
 -- C-89-1 (8999), controle positivo: sem o trigger, o update do operador (8903)
 -- passa. Desfeito por rollback; confere que o trigger volta habilitado.
 do $$
@@ -186,7 +267,7 @@ declare v_ok int; v_tot int;
 begin
   select count(*) filter (where ok), count(*) into v_ok, v_tot from t_res;
   raise notice 'GREEN89 %/%', v_ok, v_tot;
-  if v_ok <> v_tot or v_tot <> 18 then
-    raise exception '89: % de % casos passaram (esperado 18/18)', v_ok, v_tot;
+  if v_ok <> v_tot or v_tot <> 28 then
+    raise exception '89: % de % casos passaram (esperado 28/28)', v_ok, v_tot;
   end if;
 end $$;

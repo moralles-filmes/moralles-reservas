@@ -68,8 +68,8 @@ presentes agendaria jobs apontando para lá.
 | `79-instagram-module.sql` | Casos e controles positivos do módulo Instagram (ordinais 7901–7999 e 79101–79199, ver a seção 79). Task 1.1: IG-1.1..IG-1.6 (7901–7906) e C-IG-1.1..C-IG-1.6 (7908–7913). Banco **próprio** `ig79`. |
 | `88a-menu-pdf-bootstrap.sql` | Base do 88 (cardápio em PDF): `organizations`/`units` com `is_public`, `menus`/`menu_pages`/`menu_banners` na forma da 038, `storage.objects` mínimo e os corpos de produção de `get_menu_public` (038) e `list_orphan_unit_assets` (20260520000000) com a ACL da 085. Cria os papéis de API se faltarem (roda em cluster Postgres puro). **Recusa rodar depois da migration.** |
 | `88-menu-pdf.sql` | 8801–8811 e os controles C-88-1/C-88-2 da migration `20261214120000_menu_pdf.sql` (ver a seção 88). |
-| `89a-menus-papel-bootstrap.sql` | Base do 89: roda **depois** de `88a` + `20261214120000` no mesmo banco e acrescenta `auth.uid()`/`auth.role()` (forma do `81a`), `unit_members`, `platform_admins`, `app_private.is_unit_manager` (verbatim da `20261030120000`), `app_private.is_platform_admin`, grants de tabela do módulo e as fixtures de papel. Sem RLS no módulo: mede só o trigger. **Recusa rodar depois da migration.** |
-| `89-menus-slug-e-papel.sql` | 8901–8916 e os controles C-89-1/C-89-2 da migration `20261214130000_menus_slug_e_papel.sql` (ver a seção 89). |
+| `89a-menus-papel-bootstrap.sql` | Base do 89: roda **depois** de `88a` + `20261214120000` no mesmo banco e acrescenta `auth.uid()`/`auth.role()` (forma do `81a`), `unit_members`, `platform_admins`, `app_private.is_unit_manager` (verbatim da `20261030120000`), `app_private.is_platform_admin`, grants ALL do módulo como os default privileges do Supabase (inclui TRUNCATE) e as fixtures de papel (gerente de UA1 também operador de UA2; cardápio M3 em UA2). Sem RLS no módulo: mede só o trigger. **Recusa rodar depois da migration.** |
+| `89-menus-slug-e-papel.sql` | 8901–8925 e os controles C-89-1/C-89-2/C-89-3 da migration `20261214130000_menus_slug_e_papel.sql` (ver a seção 89). |
 
 ## Rodar
 
@@ -3839,7 +3839,8 @@ de ACL; `list_orphan_unit_assets` não tem EXECUTE para papel de API.
 Pré-voo da migration `20261214130000_menus_slug_e_papel.sql`: CHECK
 `menus_slug_shape_check` (`^[a-z0-9-]{1,64}$`) e o trigger
 `app_private.guard_menu_write()` em `menus`, `menu_pages` e `menu_banners`
-(`42501 menu_write_forbidden` para quem não é owner/gerente/platform_admin). Mesmo
+(`42501 menu_write_forbidden` para quem não é owner/gerente/platform_admin), mais o
+`revoke truncate` nas três tabelas. Mesmo
 cluster descartável da seção 88 (porta 54389), **da raiz do repo**:
 
 ```bash
@@ -3848,9 +3849,9 @@ P supabase/migrations/20261214120000_menu_pdf.sql
 P supabase/tests/local-preflight/89a-menus-papel-bootstrap.sql
 P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # RED (recusa: sem migration)
 P supabase/migrations/20261214130000_menus_slug_e_papel.sql
-P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 18/18
+P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 28/28
 P supabase/migrations/20261214130000_menus_slug_e_papel.sql        # reaplicar (também em CRLF)
-P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 18/18
+P supabase/tests/local-preflight/89-menus-slug-e-papel.sql         # GREEN89 28/28
 P supabase/tests/local-preflight/88-menu-pdf.sql                   # GREEN88 13/13 com o guard
 ```
 
@@ -3867,11 +3868,22 @@ P supabase/tests/local-preflight/88-menu-pdf.sql                   # GREEN88 13/
   recusados com `23514`.
 - **8915/8916:** guard `SECURITY DEFINER`, `search_path=""`, sem EXECUTE para papel
   de API; um trigger BEFORE INSERT/UPDATE/DELETE por linha em cada tabela.
+- **8917/8918:** platform admin escreve em `menu_pages` e `menu_banners`; gerente
+  atualiza banner.
+- **8919:** operador não altera nem apaga página, nem cria cardápio.
+- **8920–8922:** com o mesmo usuário gerente em UA1 e operador em UA2: página não
+  muda para cardápio de UA2, banner não muda para UA2, cardápio de UA2 recusado.
+- **8923:** `authenticated` com claims `{}` recusado. **8924:** `menu_id` inexistente
+  recebe a mesma recusa de unidade alheia (antes da FK: sem oráculo).
+- **8925:** `TRUNCATE` revogado de `anon` e `authenticated` nas três tabelas (o
+  bootstrap concede ALL, então o caso mede a migration).
 - **C-89-1 (8999):** sem o trigger o update do operador passa (e o trigger volta
   habilitado). **C-89-2 (8998):** sem o CHECK o slug com quebra de linha passa.
+  **C-89-3 (8997):** sem o trigger de `menu_pages` a página muda de unidade.
 
 **Resultados observados em 14/12/2026** (PostgreSQL 17, scoop): RED pela recusa;
-**18/18** com a migration em LF, reaplicada e em CRLF; 88 em seguida 13/13.
+**28/28** com a migration em LF (banco limpo), reaplicada e em CRLF; 88 em seguida
+13/13. Antes do `revoke truncate`, 27/28 (só o 8925).
 
 O que NÃO prova: RLS das policies de membro (o bootstrap não liga RLS no
 módulo), PostgREST e Storage.

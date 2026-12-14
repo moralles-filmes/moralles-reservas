@@ -57,8 +57,10 @@ $$;
 revoke all on function app_private.is_platform_admin(uuid) from public;
 grant execute on function app_private.is_platform_admin(uuid) to authenticated, service_role;
 
-grant select, insert, update, delete on public.menus, public.menu_pages, public.menu_banners
-  to authenticated, service_role;
+-- ALL, como os default privileges do Supabase (inclui TRUNCATE): é o que a
+-- migration tem de revogar, e o 8925 mede.
+grant all on public.menus, public.menu_pages, public.menu_banners
+  to anon, authenticated, service_role;
 
 -- ─── Fixtures ─────────────────────────────────────────────────────────────────
 -- UA1/UA2 e o menu ativo M1 vêm do 88a (a0d88000-…).
@@ -66,9 +68,14 @@ insert into public.unit_members(user_id, unit_id, role) values
   ('a0d89000-0000-4000-8000-0000000000b1','a0d88000-0000-4000-8000-0000000000a1','owner'),
   ('a0d89000-0000-4000-8000-0000000000b2','a0d88000-0000-4000-8000-0000000000a1','gerente'),
   ('a0d89000-0000-4000-8000-0000000000b3','a0d88000-0000-4000-8000-0000000000a1','operador'),
-  ('a0d89000-0000-4000-8000-0000000000b4','a0d88000-0000-4000-8000-0000000000a2','gerente');
+  ('a0d89000-0000-4000-8000-0000000000b4','a0d88000-0000-4000-8000-0000000000a2','gerente'),
+  -- o gerente de UA1 é operador em UA2 (papel misto, casos 8920–8922)
+  ('a0d89000-0000-4000-8000-0000000000b2','a0d88000-0000-4000-8000-0000000000a2','operador');
 insert into public.platform_admins values ('a0d89000-0000-4000-8000-0000000000b9');
 
+-- M3: cardápio de UA2, destino dos casos que cruzam unidade.
+insert into public.menus(id, unit_id, slug, name) values
+  ('a0d89000-0000-4000-8000-0000000000e3','a0d88000-0000-4000-8000-0000000000a2','m89-ua2','UA2');
 insert into public.menu_pages(id, menu_id, image_url) values
   ('a0d89000-0000-4000-8000-0000000000c1','a0d88000-0000-4000-8000-0000000000e1',
    'https://x.supabase.co/storage/v1/object/public/unit-assets/a0d88000-0000-4000-8000-0000000000a1/menu_page-1.jpg');

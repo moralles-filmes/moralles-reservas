@@ -14,13 +14,17 @@
 --    segue pelas policies de membro. service_role e sessão sem claims de papel
 --    de API (migration, cron) passam. Molde: app_private.guard_layout_write
 --    (20261104120000).
+-- 3. TRUNCATE revogado de anon e authenticated nas três tabelas: ele pula o
+--    trigger por linha e a RLS, e nenhum cliente o usa (mesma razão da
+--    20261019180000 em settings).
 --
 -- Medido em produção em 2026-12-14 (leitura): 0 linhas em menus, então nenhuma
 -- linha viva fere o CHECK e nenhum fluxo de loja muda.
 --
 -- Rollback (ordem): drop trigger menus_write_role_guard, menu_pages_write_role_guard
 -- e menu_banners_write_role_guard; drop function app_private.guard_menu_write();
--- alter table public.menus drop constraint menus_slug_shape_check.
+-- alter table public.menus drop constraint menus_slug_shape_check. O TRUNCATE
+-- revogado não precisa voltar (nenhum cliente usa).
 --
 -- Idempotente. Pré-voo: supabase/tests/local-preflight/89-menus-slug-e-papel.sql.
 
@@ -113,5 +117,8 @@ drop trigger if exists menu_banners_write_role_guard on public.menu_banners;
 create trigger menu_banners_write_role_guard
   before insert or update or delete on public.menu_banners
   for each row execute function app_private.guard_menu_write();
+
+revoke truncate on table public.menus, public.menu_pages, public.menu_banners
+  from public, anon, authenticated;
 
 commit;
