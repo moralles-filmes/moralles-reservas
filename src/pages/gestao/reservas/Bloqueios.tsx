@@ -44,6 +44,8 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { BreadcrumbReservas } from "./Saloes";
 import type { TableBlock } from "@/types/reserva";
+import { ReservasAfetadasDialog } from "@/components/reserva/ReservasAfetadasDialog";
+import type { AffectedWindow } from "@/lib/affected-reservations";
 
 export default function Bloqueios() {
   const unit = useCurrentUnit();
@@ -52,6 +54,7 @@ export default function Bloqueios() {
   const [filterTo, setFilterTo] = useState("");
   const [editing, setEditing] = useState<TableBlock | null>(null);
   const [open, setOpen] = useState(false);
+  const [affected, setAffected] = useState<AffectedWindow | null>(null);
 
   const { data: blocks, isLoading } = useTableBlocks(unitId, {
     from: filterFrom || undefined,
@@ -233,28 +236,37 @@ export default function Bloqueios() {
           unitId={unitId}
           editing={editing}
           onClose={() => setOpen(false)}
+          onSaved={(w) => setAffected(w)}
+        />
+      )}
+
+      {affected && (
+        <ReservasAfetadasDialog
+          unitId={unitId}
+          window={affected}
+          label="bloqueio"
+          onClose={() => setAffected(null)}
         />
       )}
     </div>
   );
 }
 
+// Bloqueio é gravado e lido em BRT, independente do fuso do navegador.
+const TZ = "America/Sao_Paulo";
+
 function formatDateRange(from: Date, to: Date): string {
-  const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  if (sameDay(from, to)) return fmt(from);
+  const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: TZ });
+  if (brtDateKey(from) === brtDateKey(to)) return fmt(from);
   return `${fmt(from)} → ${fmt(to)}`;
 }
 
 function formatTime(d: Date): string {
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ });
 }
 
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
+function brtDateKey(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
 // ─── Modal ────────────────────────────────────────────────────────────────────
@@ -263,10 +275,12 @@ function BloqueioModal({
   unitId,
   editing,
   onClose,
+  onSaved,
 }: {
   unitId: string;
   editing: TableBlock | null;
   onClose: () => void;
+  onSaved: (w: AffectedWindow) => void;
 }) {
   const create = useCreateTableBlock(unitId);
   const update = useUpdateTableBlock(unitId);
@@ -301,8 +315,9 @@ function BloqueioModal({
       return;
     }
 
-    const blocked_from = new Date(`${startDate}T${fromTime}:00`).toISOString();
-    const blocked_to = new Date(`${endDate}T${toTime}:00`).toISOString();
+    // Offset BRT explícito: sem ele o navegador fora de BRT gravaria outro horário.
+    const blocked_from = new Date(`${startDate}T${fromTime}:00-03:00`).toISOString();
+    const blocked_to = new Date(`${endDate}T${toTime}:00-03:00`).toISOString();
     if (new Date(blocked_to) <= new Date(blocked_from)) {
       toast.error("Fim do bloqueio precisa ser posterior ao início.");
       return;
@@ -321,6 +336,7 @@ function BloqueioModal({
           onSuccess: () => {
             toast.success("Bloqueio atualizado.");
             onClose();
+            onSaved({ kind: "block", fromIso: blocked_from, toIso: blocked_to });
           },
           onError: (err: Error) => toast.error(err.message ?? "Erro ao salvar."),
         },
@@ -330,6 +346,7 @@ function BloqueioModal({
         onSuccess: () => {
           toast.success("Bloqueio criado.");
           onClose();
+          onSaved({ kind: "block", fromIso: blocked_from, toIso: blocked_to });
         },
         onError: (err: Error) => toast.error(err.message ?? "Erro ao criar bloqueio."),
       });
@@ -430,22 +447,15 @@ function parseBlockToForm(b: TableBlock | null) {
   }
   const from = new Date(b.blocked_from);
   const to = new Date(b.blocked_to);
-  const startTime = `${String(from.getHours()).padStart(2, "0")}:${String(from.getMinutes()).padStart(2, "0")}`;
-  const endTime = `${String(to.getHours()).padStart(2, "0")}:${String(to.getMinutes()).padStart(2, "0")}`;
+  const startTime = formatTime(from);
+  const endTime = formatTime(to);
   const allDay = startTime === "00:00" && (endTime === "23:59" || endTime === "23:00");
   return {
     title: b.title ?? b.reason ?? "",
-    startDate: localDateString(from),
-    endDate: localDateString(to),
+    startDate: brtDateKey(from),
+    endDate: brtDateKey(to),
     allDay,
     startTime,
     endTime,
   };
-}
-
-function localDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
 }

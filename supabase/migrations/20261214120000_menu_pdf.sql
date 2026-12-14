@@ -11,9 +11,9 @@
 -- 3. list_orphan_unit_assets conta menus.pdf_path como referenciado. SEM
 --    ISSO o worker semanal cleanup-orphan-assets apaga todo PDF salvo.
 --    Corpo idêntico ao da 20260520000000, mais o trecho entre os marcadores
---    `-- <pdf>` / `-- </pdf>` (o pré-voo 87 os usa no controle C-87-2).
+--    `-- <pdf>` / `-- </pdf>` (o pré-voo 88 os usa no controle C-88-2).
 --
--- Idempotente. Pré-voo: supabase/tests/local-preflight/87-menu-pdf.sql.
+-- Idempotente. Pré-voo: supabase/tests/local-preflight/88-menu-pdf.sql.
 
 begin;
 

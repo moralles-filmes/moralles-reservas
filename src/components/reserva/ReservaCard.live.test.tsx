@@ -15,6 +15,7 @@ vi.mock("@/hooks/useCurrentUnit", () => ({
   useCurrentUnit: () => ({ unit_id: "u1", isGerente: false }),
 }));
 vi.mock("@/hooks/useReservationDuration", () => ({ useReservationDuration: () => 90 }));
+vi.mock("@/hooks/useReservationTolerance", () => ({ useReservationTolerance: () => 0 }));
 
 function reserva(over: Partial<Reserva> = {}): Reserva {
   return {

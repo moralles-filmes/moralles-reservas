@@ -58,6 +58,8 @@ import { formatDateBR } from "@/lib/utils";
 import type { SpecialDate } from "@/types/reserva";
 import { toast } from "sonner";
 import { BreadcrumbReservas } from "./Saloes";
+import { ReservasAfetadasDialog } from "@/components/reserva/ReservasAfetadasDialog";
+import type { AffectedWindow } from "@/lib/affected-reservations";
 
 const SLOT_OPTIONS = [5, 10, 15, 20, 30, 45, 60];
 const ADVANCE_OPTIONS = [0, 15, 30, 60, 120, 240, 360, 720, 1440];
@@ -71,6 +73,7 @@ export default function DatasEspeciais() {
   const [filterTo, setFilterTo] = useState("");
   const [editing, setEditing] = useState<SpecialDate | null>(null);
   const [open, setOpen] = useState(false);
+  const [affected, setAffected] = useState<AffectedWindow | null>(null);
 
   const { data: dates, isLoading } = useSpecialDates(unitId, {
     from: filterFrom || undefined,
@@ -238,6 +241,16 @@ export default function DatasEspeciais() {
           halls={(halls ?? []).map((h) => ({ id: h.id, name: h.name }))}
           editing={editing}
           onClose={() => setOpen(false)}
+          onSaved={(w) => setAffected(w)}
+        />
+      )}
+
+      {affected && (
+        <ReservasAfetadasDialog
+          unitId={unitId}
+          window={affected}
+          label="fechamento"
+          onClose={() => setAffected(null)}
         />
       )}
     </div>
@@ -258,11 +271,14 @@ function SpecialDateModal({
   halls,
   editing,
   onClose,
+  onSaved,
 }: {
   unitId: string;
   halls: Array<{ id: string; name: string }>;
   editing: SpecialDate | null;
   onClose: () => void;
+  /** Só para data fechada: abre a lista de reservas que continuam valendo. */
+  onSaved: (w: AffectedWindow) => void;
 }) {
   const upsert = useUpsertSpecialDate(unitId);
 
@@ -332,6 +348,9 @@ function SpecialDateModal({
       onSuccess: () => {
         toast.success("Data salva.");
         onClose();
+        if (payload.is_closed) {
+          onSaved({ kind: "closed", fromDate: payload.date, toDate: payload.end_date ?? payload.date, hallId: payload.hall_id ?? null });
+        }
       },
       onError: (err: Error) => toast.error(err.message ?? "Erro ao salvar."),
     });

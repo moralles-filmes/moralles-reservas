@@ -1,6 +1,8 @@
 import { Minus, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useNumericDraft } from "@/hooks/useNumericDraft";
+import { parseNumericDraft } from "@/lib/numeric-input";
 
 export const PARTY_SIZE_MIN = 1;
 export const PARTY_SIZE_MAX = 50;
@@ -30,6 +32,11 @@ export function PartySizeInput({
   max = PARTY_SIZE_MAX,
 }: PartySizeInputProps) {
   const current = clampPartySize(value, min, max);
+  // O campo guarda o texto digitado e pode ficar vazio enquanto focado. Valor
+  // dentro de [min, max] já sobe ao pai; fora da faixa ou vazio só se resolve no
+  // blur (clamp, ou o valor anterior se vazio). Clampar a cada tecla fazia o
+  // campo voltar para o mínimo ao apagar ("15" virava "115").
+  const [draft, setDraft] = useNumericDraft(current);
   return (
     <div className="flex items-center gap-1 rounded-full border border-input bg-card p-1 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring">
       <button
@@ -49,14 +56,18 @@ export function PartySizeInput({
         inputMode="numeric"
         pattern="[0-9]*"
         aria-label="Número de pessoas"
-        value={current}
+        value={draft}
         onChange={(e) => {
           const raw = e.target.value.replace(/\D/g, "");
-          if (!raw) {
-            onChange(min);
-            return;
-          }
-          onChange(clampPartySize(Number(raw), min, max));
+          setDraft(raw);
+          const n = parseNumericDraft(raw);
+          if (n !== null && n >= min && n <= max) onChange(n);
+        }}
+        onBlur={() => {
+          const n = parseNumericDraft(draft);
+          const next = n === null ? current : clampPartySize(n, min, max);
+          setDraft(String(next));
+          if (next !== value) onChange(next);
         }}
         className="h-11 min-w-0 flex-1 rounded-full border-0 bg-transparent text-center text-base font-semibold tabular focus-visible:ring-0 focus-visible:ring-offset-0"
       />

@@ -316,6 +316,18 @@ export function useCreateManualReserva(unitId: string) {
   });
 }
 
+/** Erros dos triggers de status de reserva em texto para o usuário. */
+export function reservaStatusErrorMessage(error: { code?: string; message?: string }): string {
+  const msg = error.message ?? "";
+  if (msg.includes("no_show_too_early")) {
+    return "Só dá para marcar \"Não compareceu\" depois do horário da reserva mais a tolerância de atraso.";
+  }
+  if (msg.includes("operador_cannot_cancel")) {
+    return "Só gerente ou proprietário podem cancelar reservas.";
+  }
+  return msg || "Erro ao atualizar a situação da reserva.";
+}
+
 export function useUpdateReservaStatus(unitId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -331,7 +343,7 @@ export function useUpdateReservaStatus(unitId: string) {
       if (error?.code === "23P01") {
         throw new Error("Essa mesa já está reservada nesse horário. Troque a mesa da reserva antes de mudar a situação.");
       }
-      if (error) throw error;
+      if (error) throw new Error(reservaStatusErrorMessage(error));
 
       if (status === "cancelled") {
         // Fire-and-forget: não bloquear o fluxo de UI se a notificação WhatsApp falhar.

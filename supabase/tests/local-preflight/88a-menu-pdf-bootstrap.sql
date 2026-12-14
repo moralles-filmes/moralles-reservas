@@ -10,7 +10,7 @@ begin
     select 1 from pg_attribute
     where attrelid = to_regclass('public.menus') and attname = 'pdf_path' and not attisdropped
   ) then
-    raise exception '87a: migration 20261214120000 já aplicada; use banco novo';
+    raise exception '88a: migration 20261214120000 já aplicada; use banco novo';
   end if;
 end $$;
 
@@ -210,11 +210,11 @@ grant  execute on function public.list_orphan_unit_assets(integer) to service_ro
 
 -- ─── Fixtures ─────────────────────────────────────────────────────────────────
 -- Org A pública; UA1 pública com M1 ativo e M2 inativo; UA2 da mesma org.
-insert into public.organizations values ('a0d87000-0000-4000-8000-00000000000a', true);
+insert into public.organizations values ('a0d88000-0000-4000-8000-00000000000a', true);
 insert into public.units(id, organization_id, name, slug, is_public) values
-  ('a0d87000-0000-4000-8000-0000000000a1','a0d87000-0000-4000-8000-00000000000a','UA1','ua1-87', true),
-  ('a0d87000-0000-4000-8000-0000000000a2','a0d87000-0000-4000-8000-00000000000a','UA2','ua2-87', true);
+  ('a0d88000-0000-4000-8000-0000000000a1','a0d88000-0000-4000-8000-00000000000a','UA1','ua1-88', true),
+  ('a0d88000-0000-4000-8000-0000000000a2','a0d88000-0000-4000-8000-00000000000a','UA2','ua2-88', true);
 insert into public.menus(id, unit_id, slug, name, active, cover_image_url) values
-  ('a0d87000-0000-4000-8000-0000000000e1','a0d87000-0000-4000-8000-0000000000a1','m87-ativo','Ativo', true,
-   'https://x.supabase.co/storage/v1/object/public/unit-assets/a0d87000-0000-4000-8000-0000000000a1/menu_cover-1.jpg'),
-  ('a0d87000-0000-4000-8000-0000000000e2','a0d87000-0000-4000-8000-0000000000a1','m87-inativo','Inativo', false, null);
+  ('a0d88000-0000-4000-8000-0000000000e1','a0d88000-0000-4000-8000-0000000000a1','m88-ativo','Ativo', true,
+   'https://x.supabase.co/storage/v1/object/public/unit-assets/a0d88000-0000-4000-8000-0000000000a1/menu_cover-1.jpg'),
+  ('a0d88000-0000-4000-8000-0000000000e2','a0d88000-0000-4000-8000-0000000000a1','m88-inativo','Inativo', false, null);
