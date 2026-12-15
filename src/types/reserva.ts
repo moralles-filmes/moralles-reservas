@@ -497,6 +497,8 @@ export interface Menu {
   slug: string;
   name: string;
   cover_image_url: string | null;
+  /** Caminho do PDF no bucket `unit-assets` (`<unit_id>/menu_pdf-<ts>.pdf`). */
+  pdf_path: string | null;
   theme: MenuTheme;
   active: boolean;
   sort_order: number;

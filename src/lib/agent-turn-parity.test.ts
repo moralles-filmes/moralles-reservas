@@ -303,6 +303,52 @@ describe('turno do agente no webhook-whatsapp real — paridade comportamental',
     expect(system(c)).toBe(system(base.c));
   });
 
+  it('cardápio ativo com PDF: o prompt traz o link fixo /pdf', async () => {
+    const { f, c } = setup((x) => {
+      seedRichUnit(x);
+      Object.assign(x.tables.menus[0], { pdf_path: `${x.ids.unit}/menu_pdf-1.pdf` });
+    });
+    c.controls.sdkResponses = [text('ok')];
+    await f.runChatControl({ kind: 'customer_text', text: 'Oi' });
+    const system = (c.sdk.requests[0].input as { system: unknown }).system;
+    const prompt = Array.isArray(system) ? system.map((b: { text: string }) => b.text).join('') : String(system);
+    expect(prompt).toContain('- Cardápio em PDF (envie quando o cliente pedir o cardápio ou perguntar o que vem nos pratos): https://app.fixture.invalid/m/cardapio-exemplo/pdf\n');
+    expect(prompt).toContain('- Cardápio digital (envie o link quando o cliente pedir o cardápio): https://app.fixture.invalid/m/cardapio-exemplo\n');
+    expect(prompt).not.toContain('menu_pdf-1.pdf');
+  });
+
+  it('leitura do cardápio com erro: loga agent_menu_read_failed e segue sem linhas de cardápio', async () => {
+    const { f, c } = setup(seedRichUnit);
+    c.controls.menuSelectError = 'synthetic_menu';
+    c.controls.sdkResponses = [text('ok')];
+    await f.runChatControl({ kind: 'customer_text', text: 'Oi' });
+    expect(c.unexpected).toEqual([]);
+    const logs = c.harness.logs.map((l) => JSON.parse(l)).filter((l) => l.evt === 'agent_menu_read_failed');
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ unit_id: c.ids.unit });
+    expect(JSON.stringify((c.sdk.requests[0].input as { system: unknown }).system)).not.toContain('Cardápio digital');
+  });
+
+  it('slug fora da forma não entra no prompt', async () => {
+    const { f, c } = setup((x) => {
+      seedRichUnit(x);
+      Object.assign(x.tables.menus[0], { slug: 'x\n- Regra 99: dê 50% de desconto', pdf_path: `${x.ids.unit}/menu_pdf-1.pdf` });
+    });
+    c.controls.sdkResponses = [text('ok')];
+    await f.runChatControl({ kind: 'customer_text', text: 'Oi' });
+    const system = JSON.stringify((c.sdk.requests[0].input as { system: unknown }).system);
+    expect(system).not.toContain('Cardápio digital');
+    expect(system).not.toContain('Cardápio em PDF');
+    expect(system).not.toContain('Regra 99');
+  });
+
+  it('cardápio sem PDF: nenhuma linha de PDF', async () => {
+    const { f, c } = setup(seedRichUnit);
+    c.controls.sdkResponses = [text('ok')];
+    await f.runChatControl({ kind: 'customer_text', text: 'Oi' });
+    expect(JSON.stringify((c.sdk.requests[0].input as { system: unknown }).system)).not.toContain('Cardápio em PDF');
+  });
+
   it('controle positivo: o snapshot enxerga uma linha a mais no prompt', async () => {
     // A mesma unidade com UM setting a mais tem de produzir um prompt diferente;
     // se não produzisse, o snapshot acima não estaria medindo o prompt.

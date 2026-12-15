@@ -4,10 +4,12 @@ import { useCurrentUnit } from "@/hooks/useCurrentUnit";
 import {
   useDeleteMenu,
   useMenu,
+  useMenus,
   useUpdateMenu,
 } from "@/hooks/useMenus";
 import { useUnitAssetUpload } from "@/hooks/useUnitAssetUpload";
-import { deleteUnitAssetsByUrls } from "@/lib/storage";
+import { deleteUnitAssetsByPaths, deleteUnitAssetsByUrls, unitAssetPublicUrl } from "@/lib/storage";
+import { agentMenuId, isMenuPdfPath, menuPdfLink, staleMenuAssetPaths } from "@/lib/menu-pdf";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,7 +27,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ArrowLeft, Camera, Loader2, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, ExternalLink, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { ShareCard } from "@/components/share/ShareCard";
 import { MenuPagesEditor } from "@/components/menus/MenuPagesEditor";
 import { ThemeEditor } from "@/components/menus/ThemeEditor";
@@ -199,34 +201,53 @@ function ShareTab({
   unitId,
 }: {
   publicUrl: string;
-  menu: { name: string; cover_image_url: string | null; active: boolean };
+  menu: {
+    id: string;
+    name: string;
+    slug: string;
+    cover_image_url: string | null;
+    pdf_path: string | null;
+    active: boolean;
+  };
   onSave: (payload: {
     name?: string;
     cover_image_url?: string | null;
+    pdf_path?: string | null;
     active?: boolean;
   }) => Promise<boolean>;
   saving: boolean;
   unitId: string;
 }) {
   const upload = useUnitAssetUpload();
+  const pdfUpload = useUnitAssetUpload();
+  // A IA usa só o cardápio ativo mais recente; o texto de apoio diz isso.
+  const { data: unitMenus } = useMenus(unitId);
+  const aiMenuId = unitMenus ? agentMenuId(unitMenus) : undefined;
+  const aiMenuName = unitMenus?.find((m) => m.id === aiMenuId)?.name;
   const [name, setName] = useState(menu.name);
   const [coverUrl, setCoverUrl] = useState<string | null>(menu.cover_image_url);
+  const [pdfPath, setPdfPath] = useState<string | null>(menu.pdf_path);
   const [active, setActive] = useState(menu.active);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
   // URLs upadas nesta sessão — se o usuário trocou A→B→C antes de salvar,
   // o hook `useUpdateMenu` só conhece A (do DB) e C (a salva). B fica órfã
   // sem este cleanup local. (A capa antiga do DB é apagada dentro do hook.)
   const uploadedRef = useRef<Set<string>>(new Set());
+  // Mesmo raciocínio para o PDF, por caminho (o anterior do DB o hook apaga).
+  const uploadedPdfRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setName(menu.name);
     setCoverUrl(menu.cover_image_url);
+    setPdfPath(menu.pdf_path);
     setActive(menu.active);
   }, [menu]);
 
   const dirty =
     name.trim() !== menu.name ||
     coverUrl !== menu.cover_image_url ||
+    pdfPath !== menu.pdf_path ||
     active !== menu.active;
 
   const handleUpload = async (file: File) => {
@@ -243,13 +264,38 @@ function ShareTab({
     }
   };
 
+  const handlePdfUpload = async (file: File) => {
+    try {
+      const { path } = await pdfUpload.mutateAsync({
+        unitId,
+        kind: "menu_pdf",
+        file,
+      });
+      uploadedPdfRef.current.add(path);
+      setPdfPath(path);
+    } catch {
+      // toast já mostrado pelo hook
+    }
+  };
+
   const handleSave = async () => {
     const ok = await onSave({
       name: name.trim(),
       cover_image_url: coverUrl,
+      ...(pdfPath !== menu.pdf_path ? { pdf_path: pdfPath } : {}),
       active,
     });
     if (!ok) return;
+
+    const stalePdfs = staleMenuAssetPaths({
+      saved: pdfPath,
+      previous: null,
+      uploadedThisSession: uploadedPdfRef.current,
+    });
+    uploadedPdfRef.current.clear();
+    if (stalePdfs.length > 0) {
+      await deleteUnitAssetsByPaths(stalePdfs, unitId);
+    }
 
     // Cleanup de capas intermediárias upadas nesta sessão que não bateram
     // com a salva. Best-effort: erro só vai pro console, não invalida save.
@@ -333,10 +379,89 @@ function ShareTab({
           </div>
         </div>
 
+        <div className="space-y-2">
+          <Label className="text-xs">Cardápio em PDF</Label>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3">
+            <FileText className="h-5 w-5 text-muted-foreground" aria-hidden />
+            <span className="text-sm flex-1 min-w-[8rem]">
+              {pdfUpload.isPending
+                ? "Enviando PDF…"
+                : isMenuPdfPath(pdfPath)
+                  ? "PDF enviado"
+                  : "Nenhum PDF enviado"}
+            </span>
+            {isMenuPdfPath(pdfPath) && (
+              <Button variant="ghost" size="sm" className="gap-1" asChild>
+                <a href={unitAssetPublicUrl(pdfPath)} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4" /> Abrir
+                </a>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1"
+              disabled={pdfUpload.isPending}
+              onClick={() => pdfRef.current?.click()}
+            >
+              {pdfUpload.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {isMenuPdfPath(pdfPath) ? "Trocar" : "Enviar PDF"}
+            </Button>
+            {isMenuPdfPath(pdfPath) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-destructive hover:text-destructive"
+                disabled={pdfUpload.isPending}
+                onClick={() => setPdfPath(null)}
+              >
+                <Trash2 className="h-4 w-4" /> Remover
+              </Button>
+            )}
+            <input
+              ref={pdfRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handlePdfUpload(file);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Até 15 MB.{" "}
+            {aiMenuId === undefined
+              ? null
+              : aiMenuId === menu.id
+                ? "A IA envia este PDF quando o cliente pede o cardápio. "
+                : aiMenuName
+                  ? `A IA usa só o cardápio ativo mais recente (${aiMenuName}), então não envia este PDF. `
+                  : "A IA só usa um cardápio ativo; ative este para ela enviar o PDF. "}
+            Link fixo:{" "}
+            {/* Só o caminho: o painel não sabe o domínio (APP_BASE_URL) que a IA usa. */}
+            <a
+              href={menuPdfLink("", menu.slug)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="break-all underline underline-offset-2"
+            >
+              {menuPdfLink("", menu.slug)}
+            </a>
+          </p>
+        </div>
+
         <div className="flex justify-end">
           <Button
             onClick={handleSave}
-            disabled={!dirty || saving || upload.isPending || !name.trim()}
+            disabled={!dirty || saving || upload.isPending || pdfUpload.isPending || !name.trim()}
           >
             {saving ? "Salvando…" : "Salvar"}
           </Button>

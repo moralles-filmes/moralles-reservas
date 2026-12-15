@@ -29,6 +29,9 @@ import { renderGlobalLayer, STORE_TEXT_LIMITS, type GlobalPromptSource } from ".
 import { loadGlobalPrompt, type GlobalPromptLog } from "./global-prompt.ts";
 import { SHORT_TEXT_LIMITS, shortStoreText, storeDataBlock, truncateChars } from "./store-data-core.ts";
 
+/** Forma do slug de cardápio que pode entrar no prompt (igual ao CHECK menus_slug_shape_check). */
+const MENU_SLUG_RE = /^[a-z0-9-]{1,64}$/;
+
 // Texto curto gravado pela loja (inclusive o operador, que a RLS de halls,
 // special_dates e table_blocks libera) ou pelo cliente: neutralizado, numa
 // linha só e com teto. Sem isso um "\n" forja seção ou voucher no prompt.
@@ -577,19 +580,29 @@ export async function loadAgentSystemPrompt(
   );
 
   // ── Cardápio digital ativo (link público pra mandar ao cliente quando perguntar)
+  // Com PDF, também o link fixo /m/<slug>/pdf (o portal redireciona para o
+  // arquivo atual). O link sai do slug; o caminho salvo nunca entra no prompt.
+  // O slug é interpolado no prompt: só entra com a forma do CHECK
+  // menus_slug_shape_check (migration 20261214130000). Erro de leitura loga e
+  // segue sem as linhas de cardápio.
   let menuPublicUrl: string | null = null;
+  let menuPdfUrl: string | null = null;
   if (unitSlug) {
-    const { data: activeMenu } = await supabase
+    const { data: activeMenu, error: menuErr } = await supabase
       .from("menus")
-      .select("slug")
+      .select("slug, pdf_path")
       .eq("unit_id", unitId)
       .eq("active", true)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (activeMenu?.slug) {
+    if (menuErr) args.log("warn", { evt: "agent_menu_read_failed", unit_id: unitId, reqId: args.requestId });
+    if (typeof activeMenu?.slug === "string" && MENU_SLUG_RE.test(activeMenu.slug)) {
       const appBaseUrl = args.appBaseUrl();
       menuPublicUrl = `${appBaseUrl}/m/${activeMenu.slug}`;
+      if (typeof activeMenu.pdf_path === "string" && activeMenu.pdf_path.length > 0) {
+        menuPdfUrl = `${menuPublicUrl}/pdf`;
+      }
     }
   }
 
@@ -706,6 +719,7 @@ export async function loadAgentSystemPrompt(
     shop(unitRow?.payment_methods) && `- Formas de pagamento: ${shop(unitRow?.payment_methods)}`,
     facilities.length > 0 && `- Facilidades: ${facilities.join(", ")}`,
     menuPublicUrl && `- Cardápio digital (envie o link quando o cliente pedir o cardápio): ${menuPublicUrl}`,
+    menuPdfUrl && `- Cardápio em PDF (envie quando o cliente pedir o cardápio ou perguntar o que vem nos pratos): ${menuPdfUrl}`,
     shortName(unitRow?.phone) && `- Telefone do restaurante: ${shortName(unitRow?.phone)}`,
     shortName(unitRow?.instagram) && `- Instagram: @${shortName(unitRow?.instagram).replace(/^@/, "")}`,
     shortName(unitRow?.website) && `- Site: ${shortName(unitRow?.website)}`,

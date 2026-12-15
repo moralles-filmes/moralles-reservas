@@ -28,6 +28,24 @@ export async function deleteUnitAssetByUrl(
 }
 
 /**
+ * Apaga arquivos por CAMINHO no bucket (ex.: `menus.pdf_path`). Só caminhos
+ * sob `<unitId>/` — defesa cross-tenant. Silencioso em erro, como os demais.
+ */
+export async function deleteUnitAssetsByPaths(paths: string[], unitId: string): Promise<void> {
+  const own = paths.filter((p) => p.startsWith(`${unitId}/`));
+  if (own.length === 0) return;
+  const { error } = await supabase.storage.from(BUCKET).remove(own);
+  if (error) {
+    console.warn("[storage] falha ao apagar assets por caminho", own, error.message);
+  }
+}
+
+/** URL pública de um caminho do bucket `unit-assets`. */
+export function unitAssetPublicUrl(path: string): string {
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/**
  * Versão em lote — mais eficiente quando há múltiplos arquivos pra apagar
  * (ex: deletar um cardápio inteiro e suas páginas).
  */

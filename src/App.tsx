@@ -18,6 +18,7 @@ const Index = lazy(() => import("./pages/Index"));
 const PublicPortal = lazy(() => import("./pages/PublicPortal"));
 const WidgetPortal = lazy(() => import("./pages/WidgetPortal"));
 const MenuPortal = lazy(() => import("./pages/MenuPortal"));
+const MenuPdfRedirect = lazy(() => import("./pages/MenuPdfRedirect"));
 const AcompanharReserva = lazy(() => import("./pages/AcompanharReserva"));
 const EscolherMesa = lazy(() => import("./pages/EscolherMesa"));
 const Auth = lazy(() => import("./pages/Auth"));
@@ -223,6 +224,7 @@ export default function App() {
               <Route path="/" element={<Index />} />
               <Route path="/r/:slug" element={<PublicPortal />} />
               <Route path="/w/:slug" element={<WidgetPortal />} />
+              <Route path="/m/:slug/pdf" element={<MenuPdfRedirect />} />
               <Route path="/m/:slug" element={<MenuPortal />} />
               <Route path="/acompanhar/:token" element={<AcompanharReserva />} />
               <Route path="/mesa/:token" element={<EscolherMesa />} />
