@@ -365,6 +365,7 @@ function InfoTab({ unitId }: { unitId: string }) {
         <p className="text-sm text-muted-foreground">
           Personalize as informações abaixo de acordo com as regras e normas do restaurante. Elas
           são exibidas no widget público e em comunicações por e-mail relacionadas a novas reservas.
+          A IA também usa os dois textos para responder clientes.
         </p>
       </div>
 
@@ -378,8 +379,12 @@ function InfoTab({ unitId }: { unitId: string }) {
             onChange={(e) => setRules(e.target.value)}
             placeholder={"Ex:\nRODÍZIO TRADICIONAL (40+ itens)\n☀ ALMOÇO de terça a sexta-feira\n…"}
             aria-invalid={rulesInvalid}
-            aria-describedby={storeTextDescribedBy("ajustes-rules_and_conditions", rulesInvalid)}
+            aria-describedby={`${storeTextDescribedBy("ajustes-rules_and_conditions", rulesInvalid)} ajustes-rules_and_conditions-help`}
           />
+          <p id="ajustes-rules_and_conditions-help" className="text-xs text-muted-foreground">
+            Se houver preços aqui, mantenha iguais aos do Cardápio da IA. Se forem diferentes, a IA
+            informa os do Cardápio e a página pública continua mostrando os daqui.
+          </p>
           <StoreTextCounter id="ajustes-rules_and_conditions" storeKey="rules_and_conditions" value={rulesPrepared} />
         </div>
         <div className="space-y-1">

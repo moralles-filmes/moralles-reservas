@@ -81,6 +81,16 @@ describe("Ajustes: textos do agente (Regras e Condições, Informações adicion
     expect(counterOf(info())).toBe(`0/${STORE_TEXT_LIMITS.additional_info}`);
   });
 
+  it("avisa que a IA usa os textos e que preço diferente do Cardápio da IA não é citado", async () => {
+    await openAjustes();
+    expect(screen.getByText(/A IA também usa os dois textos para responder clientes/)).toBeTruthy();
+    const ids = (rules().getAttribute("aria-describedby") ?? "").split(" ");
+    expect(ids).toContain("ajustes-rules_and_conditions-help");
+    const help = document.getElementById("ajustes-rules_and_conditions-help")?.textContent;
+    expect(help).toContain("mantenha iguais aos do Cardápio da IA");
+    expect(help).toContain("a página pública continua mostrando os daqui");
+  });
+
   it.each([
     ["rules_and_conditions", rules],
     ["additional_info", info],
