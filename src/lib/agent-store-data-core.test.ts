@@ -3,6 +3,7 @@ import { GLOBAL_PERSONA_BASELINE, STORE_TEXT_LIMITS } from "../../supabase/funct
 import {
   composeAgentSystemPrompt,
   FINAL_PRECEDENCE_REMINDER,
+  MENU_PRICE_PRECEDENCE,
   STORE_DATA_RULE,
   type AgentPromptParts,
 } from "../../supabase/functions/_shared/agent/system-prompt";
@@ -159,6 +160,25 @@ describe("composeAgentSystemPrompt: camadas 8 a 11 (spec §4.1 e §6.3)", () => 
     const vazio = composeAgentSystemPrompt(parts({ settingsMap: { restaurant_menu: "", rules_and_conditions: "<<<>>>" } }));
     expect(blocks(vazio)).toEqual([]);
     expect(vazio).not.toMatch(/Preços e condições do restaurante \(|Cardápio \(hoje/);
+  });
+
+  it("preço do Cardápio prevalece: a frase só entra quando Cardápio e Preços e condições existem os dois", () => {
+    const p = composeAgentSystemPrompt(parts());
+    expect(p).toContain(`ver Regra 11). ${MENU_PRICE_PRECEDENCE}:\n<<<DADOS_DA_LOJA: Cardápio>>>`);
+    expect(p.split(MENU_PRICE_PRECEDENCE)).toHaveLength(2);
+    expect(MENU_PRICE_PRECEDENCE).toContain("vale o do Cardápio");
+    const semFrase: Array<[string, Partial<AgentPromptParts>]> = [
+      ["só Cardápio", { settingsMap: { restaurant_menu: "CARDAPIO" } }],
+      ["só Preços e condições", { settingsMap: { rules_and_conditions: "PRECOS" } }],
+      ["Preços vazio depois de neutralizado", { settingsMap: { restaurant_menu: "CARDAPIO", rules_and_conditions: "<<<>>>" } }],
+      ["Apenas reservas (sem o bloco do Cardápio)", { includeFaq: false }],
+    ];
+    for (const [nome, over] of semFrase) {
+      expect(composeAgentSystemPrompt(parts(over)), nome).not.toContain(MENU_PRICE_PRECEDENCE);
+    }
+    // Sem o segundo campo, o cabeçalho do Cardápio é o de sempre, byte a byte.
+    expect(composeAgentSystemPrompt(parts({ settingsMap: { restaurant_menu: "CARDAPIO" } })))
+      .toContain("use só a faixa que inclui segunda-feira — ver Regra 11):\n<<<DADOS_DA_LOJA: Cardápio>>>");
   });
 
   it("o texto da loja não fecha o bloco nem forja outro", () => {
